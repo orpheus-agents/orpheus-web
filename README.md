@@ -13,7 +13,7 @@ Dashboard for [Orpheus](https://github.com/orpheus-agents/orpheus).
 Vue 3, TypeScript, Vite and Tailwind CSS 4 through `@tailwindcss/vite`.
 
 - **Analytics:** active sessions, runs, token totals with cached input and reasoning breakdown, runtime, activity charts for periods up to a year and rankings by namespace.
-- **Sessions:** current and past sessions, namespace, profile and model filters, cursor pagination, run details, messages, tool calls, hooks and sandbox state. Session details show whether only one run is allowed or the session can continue. Sandbox cleanup state and errors remain separate from the run result.
+- **Sessions:** current and past sessions, namespace, profile and model filters, cursor pagination, run details, messages, tool calls, context compactions, hooks and sandbox state. Session details show whether only one run is allowed or the session can continue. Sandbox cleanup state and errors remain separate from the run result.
 - **Settings:** [LLM accounts, provider limits and model profiles](docs/llm-catalog.md), plus the [sandbox template catalog](docs/templates.md).
 
 Profile and template names show current descriptions on hover or keyboard focus.
@@ -133,7 +133,7 @@ contract, code and tests, then deploy the tested core/UI pair together.
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport
 src/composables/  authentication, requests, polling and page state
-src/events/       bounded normalized message/tool history and event application
+src/events/       bounded session history and event application
 src/render/       lazy Markdown/highlight.js rendering with DOMPurify
 src/components/   shared and domain components
 src/views/        analytics, sessions/details, settings, not-found page
@@ -173,7 +173,10 @@ items are explicitly noted, and refresh returns to the beginning of the run.
 Messages that start with YAML front matter show it as a separate block above the
 body. Tool calls show their input at once, a shell command as a prompt line; the
 output and its exit code expand on demand. Large message bodies render only when
-expanded. The technical journal is separate and loads only when opened. No raw
+expanded. A localized “Context compacted” row shows when Orpheus first recorded
+the compaction. When its native position is unknown, the row follows the
+positioned items in that run and can appear after the final answer.
+The technical journal is separate and loads only when opened. No raw
 Codex payload parsing is performed in the browser.
 
 Markdown is sanitized and raw HTML is disabled. Images in transcripts become links
