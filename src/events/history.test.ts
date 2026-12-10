@@ -128,3 +128,17 @@ it('extracts a command line from string, object and argv tool inputs', () => {
   expect(commandLine('plain')).toBeNull()
   expect(commandLine([1, 2])).toBeNull()
 })
+
+it('keeps an evicted compaction out of the window when an older page arrives', () => {
+  const state = new HistoryWindow(sid, rid, 2)
+  const messages = [2, 3, 4].map((index) => ({
+    type: MessageItemType.message as const,
+    message: message({ id: String(index), position: { run_number: 3, item_index: index } }),
+  }))
+  state.page({ items: messages, next_cursor: 'more', event_cursor: '8' }, true)
+  const marker: Compaction = { id: 'early', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '2', position: null }
+  state.event({ id: '9', type: CompactionEventType.compaction_updated, session_id: sid, created_at: timestamp,
+    data: { ...marker, position: { run_number: 3, item_index: 1 } } })
+  state.page({ items: [{ type: CompactionItemType.compaction, compaction: marker }], event_cursor: '8', next_cursor: null })
+  expect(state.sorted.map((item) => entity(item).id)).toEqual(['3', '4'])
+})

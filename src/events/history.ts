@@ -94,12 +94,12 @@ export class HistoryWindow {
     if (item) {
       const id = entity(item).id
       this.observeStart(item)
+      // Snapshot pages can still contain an older version of an evicted item.
+      if (this.next) this.updates.set(id, item)
       if (this.floor && compareItems(item, this.floor, this.startSequence) < 0) {
         this.items.delete(id)
-        this.updates.delete(id)
-      } else {
-        if (this.next) this.updates.set(id, item)
-        if (!this.next || this.items.has(id)) this.items.set(id, item)
+      } else if (!this.next || this.items.has(id)) {
+        this.items.set(id, item)
       }
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
       this.bound()
@@ -124,7 +124,6 @@ export class HistoryWindow {
     const removed = sorted.slice(0, sorted.length - this.limit)
     for (const item of removed) {
       this.items.delete(entity(item).id)
-      this.updates.delete(entity(item).id)
     }
     this.floor = sorted[sorted.length - this.limit]
     this.trimmed = true
