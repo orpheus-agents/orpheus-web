@@ -162,7 +162,9 @@ Returning to the first page resumes the rolling window.
 Session details show the latest run by default; the run list opens any previous
 run by a stable URL. History starts with a snapshot and continues with SSE after
 its `event_cursor`. Objects update by ID; newer events win over delayed snapshot
-pages. Reconnects preserve the exact cursor. Invalid cursors trigger a new snapshot.
+pages. Newly registered items appear immediately. A position update to an unloaded
+item becomes visible as soon as its corrected position enters the loaded range,
+including when a later page extends that range. Reconnects preserve the exact cursor. Invalid cursors trigger a new snapshot.
 Successful stream connections reset reconnect backoff. Stream failures only affect
 the connection indicator; snapshot/page failures retain their own retry state.
 Selecting a run preserves the session and the current page of its run list.

@@ -162,10 +162,12 @@ it('places a corrected compaction inside the loaded range before its old page ar
     type: MessageItemType.message as const,
     message: message({ id: String(index), position: { run_number: 3, item_index: index } }),
   }))
-  state.page({ items: messages, next_cursor: 'more', event_cursor: '61' }, true)
+  state.page({ items: messages.slice(0, 1), next_cursor: 'more', event_cursor: '61' }, true)
   const marker: Compaction = { id: 'moved', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '11', position: null }
   state.event({ id: '62', type: CompactionEventType.compaction_updated, session_id: sid, created_at: timestamp,
     data: { ...marker, position: { run_number: 3, item_index: 21 } } })
+  expect(state.sorted.map((item) => entity(item).id)).toEqual(['20'])
+  state.page({ items: messages.slice(1), next_cursor: 'last', event_cursor: '61' })
   expect(state.sorted.map((item) => entity(item).id)).toEqual(['20', 'moved', '22'])
   state.page({ items: [{ type: CompactionItemType.compaction, compaction: marker }], event_cursor: '61', next_cursor: null })
   expect(state.sorted.map((item) => entity(item).id)).toEqual(['20', 'moved', '22'])

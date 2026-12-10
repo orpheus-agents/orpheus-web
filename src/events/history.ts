@@ -82,10 +82,10 @@ export class HistoryWindow {
       const id = entity(item).id
       this.put(this.updates.get(id) ?? this.items.get(id) ?? item)
     }
-    if (!this.next) {
-      for (const item of this.updates.values()) this.put(item)
-      this.updates.clear()
+    for (const item of this.updates.values()) {
+      if (!this.next || this.inLoadedRange(item)) this.put(item)
     }
+    if (!this.next) this.updates.clear()
     this.bound()
   }
   event(event: Event) {
@@ -104,13 +104,15 @@ export class HistoryWindow {
       this.observeStart(item)
       // Snapshot pages can still contain an older version of an evicted item.
       if (inPendingSnapshot) this.updates.set(id, item)
-      const inLoadedRange = this.loadedThrough && compareItems(item, this.loadedThrough, this.startSequence) <= 0
-      if (!inPendingSnapshot || this.items.has(id) || inLoadedRange) this.put(item)
+      if (!inPendingSnapshot || this.items.has(id) || this.inLoadedRange(item)) this.put(item)
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
       this.bound()
     }
     this.cursor = event.id
     return true
+  }
+  private inLoadedRange(item: HistoryItem) {
+    return this.loadedThrough !== undefined && compareItems(item, this.loadedThrough, this.startSequence) <= 0
   }
   private put(item: HistoryItem) {
     this.observeStart(item)
