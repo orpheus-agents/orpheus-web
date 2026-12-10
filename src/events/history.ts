@@ -59,6 +59,7 @@ export class HistoryWindow {
   trimmed = false
   readonly items = new Map<string, HistoryItem>()
   private snapshotSequence = 0n
+  private onlyUnpositionedInputs = true
   private loadedThrough: HistoryItem | undefined
   private updates = new Map<string, HistoryItem>()
   private floor: HistoryItem | undefined
@@ -78,12 +79,14 @@ export class HistoryWindow {
     }
     this.next = page.next_cursor
     this.loadedThrough = page.items.at(-1) ?? this.loadedThrough
+    this.onlyUnpositionedInputs &&= page.items.every((item) =>
+      item.type === MessageItemType.message && item.message.role === MessageRole.user && !item.message.position)
     for (const item of page.items) {
       const id = entity(item).id
       this.put(this.updates.get(id) ?? this.items.get(id) ?? item)
     }
     for (const item of this.updates.values()) {
-      if (!this.next || this.inLoadedRange(item)) this.put(item)
+      this.applyUpdate(item)
     }
     if (!this.next) this.updates.clear()
     this.bound()
@@ -98,21 +101,31 @@ export class HistoryWindow {
     if (event.type === CompactionEventType.compaction_updated && event.data.run_id === this.rid)
       item = { type: CompactionItemType.compaction, compaction: event.data }
     if (item) {
-      const object = entity(item)
-      const id = object.id
-      const inPendingSnapshot = this.next !== null && BigInt(object.registered_sequence) <= this.snapshotSequence
+      const previousStart = this.startSequence
       this.observeStart(item)
-      // Snapshot pages can still contain an older version of an evicted item.
-      if (inPendingSnapshot) this.updates.set(id, item)
-      if (!inPendingSnapshot || this.items.has(id) || this.inLoadedRange(item)) this.put(item)
+      // Retain pending versions until the last page, even after row eviction.
+      if (this.next) this.updates.set(entity(item).id, item)
+      if (this.next && previousStart === null && this.startSequence !== null) {
+        for (const pending of this.updates.values()) this.applyUpdate(pending)
+      } else {
+        this.applyUpdate(item)
+      }
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
       this.bound()
     }
     this.cursor = event.id
     return true
   }
-  private inLoadedRange(item: HistoryItem) {
-    return this.loadedThrough !== undefined && compareItems(item, this.loadedThrough, this.startSequence) <= 0
+  private applyUpdate(item: HistoryItem) {
+    const object = entity(item)
+    if (this.next) {
+      // A prefix of unpositioned user inputs can end before the native start.
+      if (this.loadedThrough && this.onlyUnpositionedInputs && this.startSequence === null && object.position) return
+      const inSnapshot = BigInt(object.registered_sequence) <= this.snapshotSequence
+      const inLoadedRange = this.loadedThrough && compareItems(item, this.loadedThrough, this.startSequence) <= 0
+      if (inSnapshot && !this.items.has(object.id) && !inLoadedRange) return
+    }
+    this.put(item)
   }
   private put(item: HistoryItem) {
     this.observeStart(item)

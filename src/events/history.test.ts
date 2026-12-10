@@ -173,3 +173,23 @@ it('places a corrected compaction inside the loaded range before its old page ar
   expect(state.sorted.map((item) => entity(item).id)).toEqual(['20', 'moved', '22'])
   expect(entity(state.sorted[1]).position?.item_index).toBe(21)
 })
+
+it('waits for the native range before placing a compaction after a page of injected inputs', () => {
+  const state = new HistoryWindow(sid, rid)
+  const inputs = Array.from({ length: 50 }, (_, index) => ({
+    type: MessageItemType.message as const,
+    message: message({ id: String(index), role: MessageRole.user, position: null, registered_sequence: String(index + 1) }),
+  }))
+  state.page({ items: inputs, next_cursor: 'more', event_cursor: '80' }, true)
+  const marker: Compaction = { id: 'moved', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '75', position: { run_number: 3, item_index: 4 } }
+  state.event({ id: '81', type: CompactionEventType.compaction_updated, session_id: sid, created_at: timestamp, data: marker })
+  expect(state.sorted.map((item) => entity(item).id)).toEqual(inputs.map((item) => item.message.id))
+
+  const start = message({ id: 'start', role: MessageRole.user, position: { run_number: 3, item_index: 0 }, registered_sequence: '51' })
+  const answer = message({ id: 'answer', position: { run_number: 3, item_index: 5 }, registered_sequence: '79' })
+  state.page({ items: [start, answer].map((message) => ({ type: MessageItemType.message, message })), next_cursor: 'last', event_cursor: '80' })
+  expect(state.sorted.slice(49).map((item) => entity(item).id)).toEqual(['49', 'start', 'moved', 'answer'])
+  state.page({ items: [{ type: CompactionItemType.compaction, compaction: { ...marker, position: null } }], next_cursor: null, event_cursor: '80' })
+  expect(state.sorted).toHaveLength(53)
+  expect(entity(state.sorted[51]).position?.item_index).toBe(4)
+})
