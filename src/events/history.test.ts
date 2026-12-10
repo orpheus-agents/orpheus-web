@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { HistoryWindow, commandLine, entity } from './history'
-import { MessageEventType, MessageItemType, MessageRole, type MessageEvent, type HistoryPage } from '../api/generated'
+import { CompactionItemType, CompactionEventType, type Compaction, MessageEventType, MessageItemType, MessageRole, type MessageEvent, type HistoryPage } from '../api/generated'
 import { message, rid, sid, timestamp } from '../test/fixtures'
 const event = (id: string, text: string, objectId = 'message'): MessageEvent => ({
   id,
@@ -31,6 +31,24 @@ it('late snapshot pages cannot overwrite events; duplicates and unrelated runs a
   expect(state.items.size).toBe(1)
   expect(state.cursor).toBe('9007199254740995')
 })
+it('merges compaction events with older snapshot pages and preserves the run order', () => {
+  const state = new HistoryWindow(sid, rid)
+  const marker: Compaction = { id: 'compaction', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '2', position: null }
+  const item = { type: CompactionItemType.compaction, compaction: marker } as const
+  const answer = { type: MessageItemType.message, message: message({ id: 'answer' }) } as const
+  state.page({ items: [answer, item], next_cursor: 'more', event_cursor: '3' }, true)
+  expect(state.sorted.map((i) => entity(i).id)).toEqual(['answer', 'compaction'])
+
+  const update = { id: '4', session_id: sid, created_at: timestamp, type: CompactionEventType.compaction_updated,
+    data: { ...marker, position: { run_number: 3, item_index: 0 } } } as const
+  state.event(update)
+  state.event(update)
+  state.event({ ...update, id: '5', data: { ...marker, id: 'other', run_id: 'another' } })
+  state.page({ items: [item], next_cursor: null, event_cursor: '3' })
+  expect(state.sorted.map((i) => entity(i).id)).toEqual(['compaction', 'answer'])
+  expect(entity(state.sorted[0]).position).toEqual(update.data.position)
+})
+
 it('orders positioned objects before unknown positions and compares decimal sequences exactly', () => {
   const state = new HistoryWindow(sid, rid)
   const a = message({ id: 'a', position: null, registered_sequence: '9007199254740993' })

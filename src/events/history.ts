@@ -1,4 +1,6 @@
 import {
+  CompactionEventType,
+  CompactionItemType,
   MessageEventType,
   MessageItemType,
   MessageRole,
@@ -23,7 +25,11 @@ export function commandLine(input: unknown): string | null {
   return value.map((part) => (/[\s"']/.test(part) ? JSON.stringify(part) : part)).join(' ')
 }
 export function entity(item: HistoryItem) {
-  return item.type === MessageItemType.message ? item.message : item.tool_call
+  switch (item.type) {
+    case MessageItemType.message: return item.message
+    case ToolItemType.tool_call: return item.tool_call
+    case CompactionItemType.compaction: return item.compaction
+  }
 }
 function compareItems(a: HistoryItem, b: HistoryItem, startSequence: bigint | null) {
   const x = entity(a),
@@ -83,6 +89,8 @@ export class HistoryWindow {
       item = { type: MessageItemType.message, message: event.data }
     if (event.type === ToolCallEventType.tool_call_updated && event.data.run_id === this.rid)
       item = { type: ToolItemType.tool_call, tool_call: event.data }
+    if (event.type === CompactionEventType.compaction_updated && event.data.run_id === this.rid)
+      item = { type: CompactionItemType.compaction, compaction: event.data }
     if (item) {
       const id = entity(item).id
       this.observeStart(item)

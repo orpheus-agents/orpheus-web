@@ -1,9 +1,21 @@
 import { expect, test } from '@playwright/test'
 import { mockAPI } from './fixtures'
-import { sid, rid, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
-import { HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
+import { sid, rid, history, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
+import { CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
 
 test.beforeEach(async ({ page }) => { await mockAPI(page) })
+
+test('shows an unpositioned compaction as a service row alongside messages and tools', async ({ page }) => {
+  const snapshot = history()
+  snapshot.items.push({ type: CompactionItemType.compaction, compaction: {
+    id: 'compaction', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '8', position: null,
+  } })
+  await page.route('**/api/v1/sessions/*/history?*', (route) => route.fulfill({ json: snapshot }))
+  await page.goto(`/sessions/${sid}/runs/${rid}`)
+  const rows = page.locator('section article')
+  await expect(rows.last()).toContainText('Context compacted')
+  await expect(rows.filter({ hasText: 'exec_command' })).toBeVisible()
+})
 
 for (const locale of ['en', 'ru'] as const) {
   for (const theme of ['light', 'dark'] as const) {
