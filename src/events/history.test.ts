@@ -155,3 +155,19 @@ it('publishes newly registered compactions while older snapshot pages are pendin
   state.page({ items: [], next_cursor: null, event_cursor: '80' })
   expect(state.sorted).toHaveLength(1)
 })
+
+it('places a corrected compaction inside the loaded range before its old page arrives', () => {
+  const state = new HistoryWindow(sid, rid)
+  const messages = [20, 22].map((index) => ({
+    type: MessageItemType.message as const,
+    message: message({ id: String(index), position: { run_number: 3, item_index: index } }),
+  }))
+  state.page({ items: messages, next_cursor: 'more', event_cursor: '61' }, true)
+  const marker: Compaction = { id: 'moved', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '11', position: null }
+  state.event({ id: '62', type: CompactionEventType.compaction_updated, session_id: sid, created_at: timestamp,
+    data: { ...marker, position: { run_number: 3, item_index: 21 } } })
+  expect(state.sorted.map((item) => entity(item).id)).toEqual(['20', 'moved', '22'])
+  state.page({ items: [{ type: CompactionItemType.compaction, compaction: marker }], event_cursor: '61', next_cursor: null })
+  expect(state.sorted.map((item) => entity(item).id)).toEqual(['20', 'moved', '22'])
+  expect(entity(state.sorted[1]).position?.item_index).toBe(21)
+})

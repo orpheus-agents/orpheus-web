@@ -59,6 +59,7 @@ export class HistoryWindow {
   trimmed = false
   readonly items = new Map<string, HistoryItem>()
   private snapshotSequence = 0n
+  private loadedThrough: HistoryItem | undefined
   private updates = new Map<string, HistoryItem>()
   private floor: HistoryItem | undefined
   private startSequence: bigint | null = null
@@ -76,6 +77,7 @@ export class HistoryWindow {
       this.snapshotSequence = BigInt(page.event_cursor)
     }
     this.next = page.next_cursor
+    this.loadedThrough = page.items.at(-1) ?? this.loadedThrough
     for (const item of page.items) {
       const id = entity(item).id
       this.put(this.updates.get(id) ?? this.items.get(id) ?? item)
@@ -102,11 +104,8 @@ export class HistoryWindow {
       this.observeStart(item)
       // Snapshot pages can still contain an older version of an evicted item.
       if (inPendingSnapshot) this.updates.set(id, item)
-      if (this.floor && compareItems(item, this.floor, this.startSequence) < 0) {
-        this.items.delete(id)
-      } else if (!inPendingSnapshot || this.items.has(id)) {
-        this.items.set(id, item)
-      }
+      const inLoadedRange = this.loadedThrough && compareItems(item, this.loadedThrough, this.startSequence) <= 0
+      if (!inPendingSnapshot || this.items.has(id) || inLoadedRange) this.put(item)
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
       this.bound()
     }
