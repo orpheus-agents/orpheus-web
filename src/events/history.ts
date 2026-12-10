@@ -43,6 +43,7 @@ export class HistoryWindow {
   private snapshotSequence = 0n
   private loadedThrough: string | undefined
   private updates = new Map<string, HistoryItem>()
+  private consumed = new Set<string>()
   private floor: string | undefined
   constructor(
     readonly sid: string,
@@ -61,13 +62,17 @@ export class HistoryWindow {
     this.loadedThrough = page.items.at(-1)?.sort_key ?? this.loadedThrough
     for (const item of page.items) {
       const id = entity(item).id
+      if (this.next) this.consumed.add(id)
       this.put(this.updates.get(id) ?? this.items.get(id) ?? item)
       this.updates.delete(id)
     }
     for (const item of this.updates.values()) {
       this.applyUpdate(item)
     }
-    if (!this.next) this.updates.clear()
+    if (!this.next) {
+      this.updates.clear()
+      this.consumed.clear()
+    }
     this.bound()
   }
   event(event: Event) {
@@ -83,7 +88,7 @@ export class HistoryWindow {
       const object = entity(item)
       // Only a row present in the frozen snapshot can still arrive on a stale page.
       if (this.next && BigInt(object.registered_sequence) <= this.snapshotSequence &&
-          (!this.items.has(object.id) || this.updates.has(object.id))) {
+          !this.consumed.has(object.id)) {
         this.updates.set(object.id, item)
       }
       this.applyUpdate(item)
@@ -94,12 +99,9 @@ export class HistoryWindow {
     return true
   }
   private applyUpdate(item: HistoryItem) {
-    const object = entity(item)
-    if (this.next) {
-      const inSnapshot = BigInt(object.registered_sequence) <= this.snapshotSequence
-      const inLoadedRange = this.loadedThrough !== undefined && item.sort_key <= this.loadedThrough
-      if (inSnapshot && !this.items.has(object.id) && !inLoadedRange) return
-    }
+    const id = entity(item).id
+    const beyondPage = this.loadedThrough === undefined || item.sort_key > this.loadedThrough
+    if (this.next && this.updates.has(id) && !this.items.has(id) && beyondPage) return
     this.put(item)
   }
   private put(item: HistoryItem) {

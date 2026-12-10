@@ -171,7 +171,9 @@ the connection indicator; snapshot/page failures retain their own retry state.
 Selecting a run preserves the session and the current page of its run list.
 
 History renders at most 200 items. A separate overlay of at most 400 updates
-protects not-yet-loaded snapshot pages; exceeding it renews the snapshot. Evicted
+protects not-yet-loaded snapshot pages; exceeding it renews the snapshot. While
+paging, Web remembers the IDs of consumed rows so updates to evicted rows can
+be handled immediately. It releases those IDs after the last page. Evicted
 items are explicitly noted, and refresh returns to the beginning of the run.
 Messages that start with YAML front matter show it as a separate block above the
 body. Tool calls show their input at once, a shell command as a prompt line; the

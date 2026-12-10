@@ -217,3 +217,23 @@ it('streams more than 400 new items without renewing a paginated snapshot', () =
   expect(entity(state.sorted[0]).id).toBe('221')
   expect(state.cursor).toBe('420')
 })
+
+it('keeps corrections to consumed, evicted rows out of the unread snapshot buffer', () => {
+  const state = new HistoryWindow(sid, rid)
+  for (let start = 1; start <= 601; start += 50) {
+    const items = Array.from({ length: 50 }, (_, offset) => {
+      const sequence = String(start + offset)
+      return { type: MessageItemType.message as const, sort_key: key(sequence), message: message({ id: sequence, registered_sequence: sequence }) }
+    })
+    state.page({ items, next_cursor: 'more', event_cursor: '700' }, start === 1)
+  }
+  for (let i = 1; i <= 410; i++) {
+    const id = String(i)
+    state.event({ ...event(String(700 + i), 'corrected', id), sort_key: key(i),
+      data: message({ id, registered_sequence: id }) })
+  }
+  expect(state.sorted).toHaveLength(200)
+  expect(entity(state.sorted[0]).id).toBe('451')
+  state.event({ ...event('1111', 'late', '1'), sort_key: key(900), data: message({ id: '1', registered_sequence: '1' }) })
+  expect(entity(state.sorted.at(-1)!).id).toBe('1')
+})
