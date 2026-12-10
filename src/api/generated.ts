@@ -974,6 +974,8 @@ export type components = {
         ErrorResponse: {
             error: components["schemas"]["Error"];
         };
+        /** @description Ascending bytewise sort key within a session. Compare keys as opaque ASCII strings. History pages and history update events expose the key for the same object version. A position correction can change its key. */
+        HistorySortKey: string;
         /** @description Completed context compaction observed by the harness. The timestamp is the first registration in Orpheus. */
         Compaction: {
             /** Format: uuid */
@@ -989,6 +991,7 @@ export type components = {
             created_at: string;
         };
         CompactionEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
             /**
              * Created At
              * Format: date-time
@@ -1010,6 +1013,7 @@ export type components = {
         };
         /** CompactionItem */
         CompactionItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
             compaction: components["schemas"]["Compaction"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1176,6 +1180,7 @@ export type components = {
             text: string;
         };
         MessageEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
             /**
              * Created At
              * Format: date-time
@@ -1197,6 +1202,7 @@ export type components = {
         };
         /** MessageItem */
         MessageItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
             message: components["schemas"]["Message"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1495,6 +1501,7 @@ export type components = {
         };
         ToolResult: components["schemas"]["TextResult"] | components["schemas"]["JSONResult"] | components["schemas"]["TruncatedResult"];
         ToolCallEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
             /**
              * Created At
              * Format: date-time
@@ -1516,6 +1523,7 @@ export type components = {
         };
         /** ToolItem */
         ToolItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
             tool_call: components["schemas"]["ToolCall"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1593,6 +1601,7 @@ export type CreateSession = components['schemas']['CreateSession'];
 export type Error = components['schemas']['Error'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
 export type ErrorResponse = components['schemas']['ErrorResponse'];
+export type HistorySortKey = components['schemas']['HistorySortKey'];
 export type Compaction = components['schemas']['Compaction'];
 export type CompactionEvent = components['schemas']['CompactionEvent'];
 export type CompactionItem = components['schemas']['CompactionItem'];

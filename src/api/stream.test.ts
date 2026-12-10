@@ -3,7 +3,7 @@ import { SSEDecoder } from './stream'
 import { MessageEventType } from './generated'
 import { message, sid, timestamp } from '../test/fixtures'
 it('parses split CRLF, comments and multiline data without converting the cursor to a Number', () => {
-  const data = { type: MessageEventType.message_updated, id: '9007199254740993', data: message(), session_id: sid, created_at: timestamp }
+  const data = { type: MessageEventType.message_updated, sort_key: 'b', id: '9007199254740993', data: message(), session_id: sid, created_at: timestamp }
   const received: unknown[] = []
   const decoder = new SSEDecoder((event) => received.push(event))
   const raw = ': heartbeat\r\n\r\nid: 9007199254740993\r\nevent: message.updated\r\ndata: ' + JSON.stringify(data) + '\r\n\r\n'

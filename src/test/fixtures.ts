@@ -34,9 +34,9 @@ export function message(overrides: Partial<Message> = {}): Message {
 }
 export function history(): HistoryPage {
   return { event_cursor: '10', next_cursor: null, items: [
-    { type: MessageItemType.message, message: message({ id: 'user-message', role: MessageRole.user, text: 'Please check the pagination issue and add a regression test.', registered_sequence: '1', position: { run_number: 3, item_index: 0 } }) },
-    { type: MessageItemType.message, message: message() },
-    { type: ToolItemType.tool_call, tool_call: { id: 'tool-1', session_id: sid, run_id: rid, created_at: timestamp, name: 'exec_command', input: { command: 'npm test' }, result: { type: TextResultType.text, text: 'All 24 tests passed.', original_bytes: 20, exit_code: 0 }, status: ToolCallStatus.completed, position: { run_number: 3, item_index: 2 }, registered_sequence: '3', output_completeness: ToolCallOutput_completeness.complete, truncation_reason: null } },
+    { type: MessageItemType.message, sort_key: 'a', message: message({ id: 'user-message', role: MessageRole.user, text: 'Please check the pagination issue and add a regression test.', registered_sequence: '1', position: { run_number: 3, item_index: 0 } }) },
+    { type: MessageItemType.message, sort_key: 'b', message: message() },
+    { type: ToolItemType.tool_call, sort_key: 'c', tool_call: { id: 'tool-1', session_id: sid, run_id: rid, created_at: timestamp, name: 'exec_command', input: { command: 'npm test' }, result: { type: TextResultType.text, text: 'All 24 tests passed.', original_bytes: 20, exit_code: 0 }, status: ToolCallStatus.completed, position: { run_number: 3, item_index: 2 }, registered_sequence: '3', output_completeness: ToolCallOutput_completeness.complete, truncation_reason: null } },
   ] }
 }
 // Quota times are relative to the real clock so countdowns and freshness render as in production.

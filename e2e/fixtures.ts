@@ -29,7 +29,7 @@ export async function mockAPI(page: Page) {
     }
     else if (url.pathname.endsWith('/accounts/limits')) data = limits()
     else if (url.pathname.endsWith('/events/stream')) {
-      const event = { type: MessageEventType.message_updated, id: '11', session_id: sid, created_at: timestamp, data: message({ text: 'The pagination fix is ready. **All tests pass.**' }) }
+      const event = { type: MessageEventType.message_updated, sort_key: 'b', id: '11', session_id: sid, created_at: timestamp, data: message({ text: 'The pagination fix is ready. **All tests pass.**' }) }
       await route.fulfill({ contentType: 'text/event-stream', body: `id: 11\nevent: message.updated\ndata: ${JSON.stringify(event)}\n\n` })
       return
     } else if (url.pathname.endsWith('/history')) data = history()

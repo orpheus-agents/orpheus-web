@@ -3,7 +3,6 @@ import {
   CompactionItemType,
   MessageEventType,
   MessageItemType,
-  MessageRole,
   ToolCallEventType,
   ToolItemType,
   type Event,
@@ -31,25 +30,8 @@ export function entity(item: HistoryItem) {
     case CompactionItemType.compaction: return item.compaction
   }
 }
-function compareItems(a: HistoryItem, b: HistoryItem, startSequence: bigint | null) {
-  const x = entity(a),
-    y = entity(b)
-  // Codex injects earlier batch inputs outside the native turn, so they have
-  // no position. The API places those user messages before the turn's input.
-  const group = (item: HistoryItem) => {
-    const value = entity(item)
-    if (item.type === MessageItemType.message && item.message.role === MessageRole.user &&
-      !value.position && startSequence !== null && BigInt(value.registered_sequence) < startSequence) return 0
-    return value.position ? 1 : 2
-  }
-  const order = group(a) - group(b)
-  if (order) return order
-  if (x.position && y.position) {
-    const position = x.position.run_number - y.position.run_number || x.position.item_index - y.position.item_index
-    if (position) return position
-  }
-  const delta = BigInt(x.registered_sequence) - BigInt(y.registered_sequence)
-  return delta < 0n ? -1 : delta > 0n ? 1 : 0
+function compareItems(a: HistoryItem, b: HistoryItem) {
+  return a.sort_key < b.sort_key ? -1 : a.sort_key > b.sort_key ? 1 : 0
 }
 
 /** A bounded window of a single run; late snapshot pages never replace newer events. */
@@ -59,18 +41,16 @@ export class HistoryWindow {
   trimmed = false
   readonly items = new Map<string, HistoryItem>()
   private snapshotSequence = 0n
-  private onlyUnpositionedInputs = true
-  private loadedThrough: HistoryItem | undefined
+  private loadedThrough: string | undefined
   private updates = new Map<string, HistoryItem>()
-  private floor: HistoryItem | undefined
-  private startSequence: bigint | null = null
+  private floor: string | undefined
   constructor(
     readonly sid: string,
     readonly rid: string,
     private readonly limit = 200,
   ) {}
   get sorted() {
-    return [...this.items.values()].sort((a, b) => compareItems(a, b, this.startSequence))
+    return [...this.items.values()].sort(compareItems)
   }
   page(page: HistoryPage, first = false) {
     if (first) {
@@ -78,12 +58,11 @@ export class HistoryWindow {
       this.snapshotSequence = BigInt(page.event_cursor)
     }
     this.next = page.next_cursor
-    this.loadedThrough = page.items.at(-1) ?? this.loadedThrough
-    this.onlyUnpositionedInputs &&= page.items.every((item) =>
-      item.type === MessageItemType.message && item.message.role === MessageRole.user && !item.message.position)
+    this.loadedThrough = page.items.at(-1)?.sort_key ?? this.loadedThrough
     for (const item of page.items) {
       const id = entity(item).id
       this.put(this.updates.get(id) ?? this.items.get(id) ?? item)
+      this.updates.delete(id)
     }
     for (const item of this.updates.values()) {
       this.applyUpdate(item)
@@ -95,21 +74,19 @@ export class HistoryWindow {
     if (event.session_id !== this.sid || BigInt(event.id) <= BigInt(this.cursor)) return false
     let item: HistoryItem | undefined
     if (event.type === MessageEventType.message_updated && event.data.run_id === this.rid)
-      item = { type: MessageItemType.message, message: event.data }
+      item = { type: MessageItemType.message, sort_key: event.sort_key, message: event.data }
     if (event.type === ToolCallEventType.tool_call_updated && event.data.run_id === this.rid)
-      item = { type: ToolItemType.tool_call, tool_call: event.data }
+      item = { type: ToolItemType.tool_call, sort_key: event.sort_key, tool_call: event.data }
     if (event.type === CompactionEventType.compaction_updated && event.data.run_id === this.rid)
-      item = { type: CompactionItemType.compaction, compaction: event.data }
+      item = { type: CompactionItemType.compaction, sort_key: event.sort_key, compaction: event.data }
     if (item) {
-      const previousStart = this.startSequence
-      this.observeStart(item)
-      // Retain pending versions until the last page, even after row eviction.
-      if (this.next) this.updates.set(entity(item).id, item)
-      if (this.next && previousStart === null && this.startSequence !== null) {
-        for (const pending of this.updates.values()) this.applyUpdate(pending)
-      } else {
-        this.applyUpdate(item)
+      const object = entity(item)
+      // Only a row present in the frozen snapshot can still arrive on a stale page.
+      if (this.next && BigInt(object.registered_sequence) <= this.snapshotSequence &&
+          (!this.items.has(object.id) || this.updates.has(object.id))) {
+        this.updates.set(object.id, item)
       }
+      this.applyUpdate(item)
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
       this.bound()
     }
@@ -119,24 +96,16 @@ export class HistoryWindow {
   private applyUpdate(item: HistoryItem) {
     const object = entity(item)
     if (this.next) {
-      // A prefix of unpositioned user inputs can end before the native start.
-      if (this.loadedThrough && this.onlyUnpositionedInputs && this.startSequence === null && object.position) return
       const inSnapshot = BigInt(object.registered_sequence) <= this.snapshotSequence
-      const inLoadedRange = this.loadedThrough && compareItems(item, this.loadedThrough, this.startSequence) <= 0
+      const inLoadedRange = this.loadedThrough !== undefined && item.sort_key <= this.loadedThrough
       if (inSnapshot && !this.items.has(object.id) && !inLoadedRange) return
     }
     this.put(item)
   }
   private put(item: HistoryItem) {
-    this.observeStart(item)
     const id = entity(item).id
-    if (this.floor && compareItems(item, this.floor, this.startSequence) < 0) this.items.delete(id)
+    if (this.floor !== undefined && item.sort_key < this.floor) this.items.delete(id)
     else this.items.set(id, item)
-  }
-  private observeStart(item: HistoryItem) {
-    if (item.type !== MessageItemType.message || item.message.role !== MessageRole.user || item.message.position?.item_index !== 0) return
-    const sequence = BigInt(item.message.registered_sequence)
-    if (this.startSequence === null || sequence < this.startSequence) this.startSequence = sequence
   }
   private bound() {
     const sorted = this.sorted
@@ -145,7 +114,7 @@ export class HistoryWindow {
     for (const item of removed) {
       this.items.delete(entity(item).id)
     }
-    this.floor = sorted[sorted.length - this.limit]
+    this.floor = sorted[sorted.length - this.limit].sort_key
     this.trimmed = true
   }
 }

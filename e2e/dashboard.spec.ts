@@ -1,13 +1,37 @@
 import { expect, test } from '@playwright/test'
 import { mockAPI } from './fixtures'
 import { sid, rid, history, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
-import { CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
+import { ToolItemType, ToolCallEventType, CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
 
 test.beforeEach(async ({ page }) => { await mockAPI(page) })
 
+test('inserts a streamed search at the server key without fetching history again', async ({ page }) => {
+  const snapshot = history()
+  const tool = snapshot.items.find((item) => item.type === ToolItemType.tool_call)
+  if (!tool) throw new Error('Expected tool in the history fixture')
+  let reads = 0
+  await page.route('**/api/v1/sessions/*/history?*', (route) => {
+    reads++
+    return route.fulfill({ json: snapshot })
+  })
+  const event: Event = {
+    type: ToolCallEventType.tool_call_updated, id: '11', session_id: sid, created_at: timestamp, sort_key: 'ab',
+    data: { ...tool.tool_call, id: 'search', name: 'webSearch', input: { query: 'RFC 9110' }, registered_sequence: '11', position: null },
+  }
+  await page.route('**/events/stream?**', (route) => route.fulfill({
+    contentType: 'text/event-stream', body: `id: 11\nevent: tool_call.updated\ndata: ${JSON.stringify(event)}\n\n`,
+  }))
+  await page.goto(`/sessions/${sid}/runs/${rid}`)
+  const rows = page.locator('section article')
+  await expect(rows).toHaveCount(4)
+  await expect(rows.nth(1)).toContainText('webSearch')
+  await expect(rows.nth(2)).toContainText('I have checked')
+  expect(reads).toBe(1)
+})
+
 test('shows an unpositioned compaction as a service row alongside messages and tools', async ({ page }) => {
   const snapshot = history()
-  snapshot.items.push({ type: CompactionItemType.compaction, compaction: {
+  snapshot.items.push({ type: CompactionItemType.compaction, sort_key: 'd', compaction: {
     id: 'compaction', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '8', position: null,
   } })
   await page.route('**/api/v1/sessions/*/history?*', (route) => route.fulfill({ json: snapshot }))

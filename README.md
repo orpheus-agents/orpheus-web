@@ -161,13 +161,11 @@ Returning to the first page resumes the rolling window.
 
 Session details show the latest run by default; the run list opens any previous
 run by a stable URL. History starts with a snapshot and continues with SSE after
-its `event_cursor`. Objects update by ID; newer events win over delayed snapshot
-pages. Newly registered items appear immediately once their ordering is known. A position update to an unloaded
-item becomes visible as soon as its corrected position enters the loaded range,
-including when a later page extends that range. A page can end inside a batch
-of unpositioned user inputs. Positioned updates wait until the native start,
-the next part of the ordered snapshot, or the end of pagination establishes
-their placement. Reconnects preserve the exact cursor. Invalid cursors trigger a new snapshot.
+its `event_cursor`. Each update replaces the row with the same object ID. Web sorts
+messages, tools and compactions by the server’s opaque `sort_key` in the
+snapshot and in SSE. New items appear immediately. An update to an unloaded
+snapshot item appears as soon as its new key enters the loaded range. Later
+snapshot pages preserve the updated version. Reconnects preserve the exact cursor. Invalid cursors trigger a new snapshot.
 Successful stream connections reset reconnect backoff. Stream failures only affect
 the connection indicator; snapshot/page failures retain their own retry state.
 Selecting a run preserves the session and the current page of its run list.
