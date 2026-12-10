@@ -142,3 +142,16 @@ it('keeps an evicted compaction out of the window when an older page arrives', (
   state.page({ items: [{ type: CompactionItemType.compaction, compaction: marker }], event_cursor: '8', next_cursor: null })
   expect(state.sorted.map((item) => entity(item).id)).toEqual(['3', '4'])
 })
+
+it('publishes newly registered compactions while older snapshot pages are pending', () => {
+  const state = new HistoryWindow(sid, rid)
+  state.page({ items: [], next_cursor: 'more', event_cursor: '80' }, true)
+  const marker: Compaction = { id: 'new', session_id: sid, run_id: rid, created_at: timestamp, registered_sequence: '81', position: null }
+  const update = { id: '81', type: CompactionEventType.compaction_updated, session_id: sid, created_at: timestamp, data: marker } as const
+  state.event(update)
+  expect(state.sorted).toEqual([{ type: CompactionItemType.compaction, compaction: marker }])
+  state.event({ ...update, id: '83', data: { ...marker, position: { run_number: 3, item_index: 3 } } })
+  expect(entity(state.sorted[0]).position?.item_index).toBe(3)
+  state.page({ items: [], next_cursor: null, event_cursor: '80' })
+  expect(state.sorted).toHaveLength(1)
+})

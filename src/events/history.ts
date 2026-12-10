@@ -58,6 +58,7 @@ export class HistoryWindow {
   next: string | null = null
   trimmed = false
   readonly items = new Map<string, HistoryItem>()
+  private snapshotSequence = 0n
   private updates = new Map<string, HistoryItem>()
   private floor: HistoryItem | undefined
   private startSequence: bigint | null = null
@@ -70,7 +71,10 @@ export class HistoryWindow {
     return [...this.items.values()].sort((a, b) => compareItems(a, b, this.startSequence))
   }
   page(page: HistoryPage, first = false) {
-    if (first) this.cursor = page.event_cursor
+    if (first) {
+      this.cursor = page.event_cursor
+      this.snapshotSequence = BigInt(page.event_cursor)
+    }
     this.next = page.next_cursor
     for (const item of page.items) {
       const id = entity(item).id
@@ -92,13 +96,15 @@ export class HistoryWindow {
     if (event.type === CompactionEventType.compaction_updated && event.data.run_id === this.rid)
       item = { type: CompactionItemType.compaction, compaction: event.data }
     if (item) {
-      const id = entity(item).id
+      const object = entity(item)
+      const id = object.id
+      const inPendingSnapshot = this.next !== null && BigInt(object.registered_sequence) <= this.snapshotSequence
       this.observeStart(item)
       // Snapshot pages can still contain an older version of an evicted item.
-      if (this.next) this.updates.set(id, item)
+      if (inPendingSnapshot) this.updates.set(id, item)
       if (this.floor && compareItems(item, this.floor, this.startSequence) < 0) {
         this.items.delete(id)
-      } else if (!this.next || this.items.has(id)) {
+      } else if (!inPendingSnapshot || this.items.has(id)) {
         this.items.set(id, item)
       }
       if (this.updates.size > this.limit * 2) throw new HistorySnapshotExpired()
