@@ -487,7 +487,7 @@ export type paths = {
         put?: never;
         /**
          * Create Run
-         * @description Create a subsequent run. Sessions created with allow_multiple_runs=false reject this operation with 409 multiple_runs_not_allowed. Deleting, deleted or unavailable environments reject new input with 409 session_unavailable; create a new session with the required context. If external sandbox loss is discovered after acceptance, the run fails asynchronously with sandbox_lost. Idempotent replay of an accepted request returns the original acceptance, regardless of sandbox state.
+         * @description Create a subsequent run. Sessions created with allow_multiple_runs=false reject this operation with 409 multiple_runs_not_allowed. Deleting, deleted or unavailable environments reject new input with 409 session_unavailable; create a new session with the required context. If external sandbox loss is discovered after acceptance, the run fails asynchronously with sandbox_lost. An initial resume that exceeds the sandbox provisioning deadline fails with sandbox_resume_timeout during preparation. Idempotent replay of an accepted request returns the original acceptance, regardless of sandbox state.
          */
         post: operations["create_run"];
         delete?: never;
@@ -974,7 +974,54 @@ export type components = {
         ErrorResponse: {
             error: components["schemas"]["Error"];
         };
-        Event: components["schemas"]["RunEvent"] | components["schemas"]["MessageEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["SandboxEvent"];
+        /** @description Ascending bytewise sort key within a session. Compare keys as opaque ASCII strings. History pages and history update events expose the key for the same object version. A position correction can change its key. */
+        HistorySortKey: string;
+        /** @description Completed context compaction observed by the harness. The timestamp is the first registration in Orpheus. */
+        Compaction: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            session_id: string;
+            /** Format: uuid */
+            run_id: string;
+            /** @description Native position when known. A later observation may supply a missing position. */
+            position: components["schemas"]["Position"] | null;
+            registered_sequence: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CompactionEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            data: components["schemas"]["Compaction"];
+            /** Id */
+            id: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: CompactionEventType;
+        };
+        /** CompactionItem */
+        CompactionItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
+            compaction: components["schemas"]["Compaction"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: CompactionItemType;
+        };
+        Event: components["schemas"]["RunEvent"] | components["schemas"]["CompactionEvent"] | components["schemas"]["MessageEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["SandboxEvent"];
         /** EventPage */
         EventPage: {
             /** Has More */
@@ -1031,7 +1078,7 @@ export type components = {
             /** Event Cursor */
             event_cursor: string;
             /** Items */
-            items: (components["schemas"]["MessageItem"] | components["schemas"]["ToolItem"])[];
+            items: (components["schemas"]["CompactionItem"] | components["schemas"]["MessageItem"] | components["schemas"]["ToolItem"])[];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -1133,6 +1180,7 @@ export type components = {
             text: string;
         };
         MessageEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
             /**
              * Created At
              * Format: date-time
@@ -1154,6 +1202,7 @@ export type components = {
         };
         /** MessageItem */
         MessageItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
             message: components["schemas"]["Message"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1452,6 +1501,7 @@ export type components = {
         };
         ToolResult: components["schemas"]["TextResult"] | components["schemas"]["JSONResult"] | components["schemas"]["TruncatedResult"];
         ToolCallEvent: {
+            sort_key: components["schemas"]["HistorySortKey"];
             /**
              * Created At
              * Format: date-time
@@ -1473,6 +1523,7 @@ export type components = {
         };
         /** ToolItem */
         ToolItem: {
+            sort_key: components["schemas"]["HistorySortKey"];
             tool_call: components["schemas"]["ToolCall"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1550,6 +1601,10 @@ export type CreateSession = components['schemas']['CreateSession'];
 export type Error = components['schemas']['Error'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
 export type ErrorResponse = components['schemas']['ErrorResponse'];
+export type HistorySortKey = components['schemas']['HistorySortKey'];
+export type Compaction = components['schemas']['Compaction'];
+export type CompactionEvent = components['schemas']['CompactionEvent'];
+export type CompactionItem = components['schemas']['CompactionItem'];
 export type Event = components['schemas']['Event'];
 export type EventPage = components['schemas']['EventPage'];
 export type HooksConfiguration = components['schemas']['HooksConfiguration'];
@@ -3881,6 +3936,12 @@ export enum ErrorDetailCode {
     profile_not_found = "profile_not_found",
     profile_inactive = "profile_inactive",
     account_inactive = "account_inactive"
+}
+export enum CompactionEventType {
+    compaction_updated = "compaction.updated"
+}
+export enum CompactionItemType {
+    compaction = "compaction"
 }
 export enum HookResultName {
     after_create = "after_create",

@@ -60,7 +60,7 @@ it('merges a live update ahead of a delayed page and resumes from its exact curs
     id: '9007199254740994',
     session_id: sid,
     created_at: timestamp,
-    type: MessageEventType.message_updated,
+    type: MessageEventType.message_updated, sort_key: 'b',
     data: message({ text: 'newest' }),
   })
   resolvePage(history())
@@ -99,7 +99,7 @@ it('aborts the old run stream and page and discards their late callbacks on rout
     id: '25',
     session_id: sid,
     created_at: timestamp,
-    type: MessageEventType.message_updated,
+    type: MessageEventType.message_updated, sort_key: 'b',
     data: message(),
   })
   expect(state.items.value).toEqual([])

@@ -286,6 +286,7 @@
     "assistant": "Assistant",
     "progress": "Progress",
     "answer": "Answer",
+    "compacted": "Context compacted",
     "longMessage": "Expand long message",
     "input": "Input",
     "output": "Output",

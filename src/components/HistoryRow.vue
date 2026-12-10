@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { MessageItemType, MessageRole, TextResultType, ToolCallOutput_completeness } from '../api/generated'
+import { CompactionItemType, MessageItemType, MessageRole, ToolItemType, TextResultType, ToolCallOutput_completeness } from '../api/generated'
 import { commandLine, entity, type HistoryItem } from '../events/history'
 import RelativeTime from './RelativeTime.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -15,9 +15,9 @@ const expanded = ref(false)
 function toggle(event: Event) {
   expanded.value = (event.target as HTMLDetailsElement).open
 }
-const command = computed(() => (props.item.type === MessageItemType.message ? null : commandLine(props.item.tool_call.input)))
+const command = computed(() => (props.item.type === ToolItemType.tool_call ? commandLine(props.item.tool_call.input) : null))
 const exitCode = computed(() => {
-  const result = props.item.type === MessageItemType.message ? null : props.item.tool_call.result
+  const result = props.item.type === ToolItemType.tool_call ? props.item.tool_call.result : null
   return result?.type === TextResultType.text ? (result.exit_code ?? null) : null
 })
 </script>
@@ -43,6 +43,10 @@ const exitCode = computed(() => {
         {{ item.message.error.code }}: {{ item.message.error.message }}
       </p>
     </template>
+    <div v-else-if="item.type === CompactionItemType.compaction" class="flex items-center justify-between gap-2 font-mono text-xs text-muted">
+      <span>{{ t('history.compacted') }}</span>
+      <RelativeTime :timestamp="item.compaction.created_at" />
+    </div>
     <template v-else>
       <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
         <span class="font-semibold text-ink">{{ item.tool_call.name }}</span><StatusBadge :value="item.tool_call.status" /><RelativeTime class="ml-auto text-muted" :timestamp="object.created_at" />
