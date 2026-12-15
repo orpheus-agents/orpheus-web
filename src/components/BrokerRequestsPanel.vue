@@ -14,7 +14,7 @@ import CopyButton from './CopyButton.vue'
 const props = defineProps<{ sid: string; rid: string; finished: boolean }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
-const { open, service, errorsOnly, services, items, incoming, cursor, pending, error,
+const { open, service, uuid, invalid, errorsOnly, services, items, incoming, cursor, pending, error,
   updatedAt, disconnected, refresh, more, reveal } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
 </script>
 <template>
@@ -25,11 +25,17 @@ const { open, service, errorsOnly, services, items, incoming, cursor, pending, e
         <select v-model="service" class="field max-w-full @sm:w-auto" :aria-label="t('broker.service')">
           <option value="">{{ t('broker.all') }}</option>
           <option v-for="[id, code] in services" :key="id" :value="id">{{ code }}</option>
+          <option value="custom">{{ t('broker.byId') }}</option>
         </select>
+        <input
+          v-if="service === 'custom'" v-model.trim="uuid" class="field min-w-0 @sm:max-w-sm" :placeholder="t('broker.byId')"
+          :aria-label="t('broker.byId')" :aria-invalid="invalid"
+        >
         <label class="flex items-center gap-2 text-sm"><input v-model="errorsOnly" type="checkbox">{{ t('broker.errors') }}</label>
-        <RefreshStatus class="ml-auto" :updated-at="updatedAt" :disconnected="disconnected" :pending="pending" @refresh="refresh" />
+        <RefreshStatus v-if="!invalid" class="ml-auto" :updated-at="updatedAt" :disconnected="disconnected" :pending="pending" @refresh="refresh" />
       </div>
-      <PageState v-if="!updatedAt" :loading="pending" :error="error" @retry="refresh" />
+      <p v-if="invalid" class="px-4 pb-4 text-sm text-muted">{{ t('broker.enterId') }}</p>
+      <PageState v-else-if="!updatedAt" :loading="pending" :error="error" @retry="refresh" />
       <EmptyState v-else-if="!items.length" :title="t('broker.empty')" />
       <template v-else>
         <button v-if="incoming.length" class="button w-full" @click="reveal">{{ t('broker.new') }}</button>

@@ -132,6 +132,12 @@ contract, code and tests, then deploy the tested core/UI pair together.
 
 ## Architecture
 
+An open broker panel keeps polling after the run finishes. In-flight HTTP calls
+can still complete, and concurrent history writes can commit out of ID order.
+Each refresh rechecks loaded pages for missing IDs. **Show new requests**
+inserts these rows in descending ID order. Select a known service or enter
+a service UUID to search beyond the pages already loaded.
+
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport
 src/composables/  authentication, requests, polling and page state

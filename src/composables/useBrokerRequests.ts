@@ -6,6 +6,9 @@ import { usePolling } from './usePolling'
 export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>) {
   const open = ref(false)
   const service = ref('')
+  const uuid = ref('')
+  const invalid = computed(() => service.value === 'custom'
+    && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uuid.value))
   const errorsOnly = ref(false)
   const services = ref(new Map<string, string>())
   const items = shallowRef<BrokerRequest[]>([])
@@ -15,38 +18,35 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const error = shallowRef<unknown>(null)
   const updatedAt = ref<string | null>(null)
   let older = false
-  let settled = false
-  let finishedAt = Date.now()
 
   function page(signal: AbortSignal, before?: string) {
     return get('/api/v1/sessions/{sid}/runs/{rid}/broker-requests', {
       path: { sid, rid }, signal,
-      query: { cursor: before, service_id: service.value || undefined, errors_only: errorsOnly.value },
+      query: { cursor: before, service_id: service.value === 'custom' ? uuid.value : service.value || undefined, errors_only: errorsOnly.value },
     })
   }
 
   const polling = usePolling(async (signal) => {
-    if (!open.value || settled) return
+    if (!open.value || invalid.value) return
     pending.value = true
     const append = older
-    older = false
-    const started = Date.now()
     try {
-      const first = incoming.value[0] ?? items.value[0]
+      const last = items.value.at(-1)
       let result = await page(signal, append ? cursor.value! : undefined)
       if (signal.aborted) return
       const rows = [...result.items]
-      // The newest entries may span several pages. Keep the older cursor
-      // intact and stop at the first row already held by this panel.
-      if (!append && first) {
-        while (result.next_cursor && !result.items.some(row => row.id === first.id)) {
+      // IDs are allocated before commit. Recheck the visible range, including
+      // gaps below the newest ID, without advancing the older-page cursor.
+      if (!append && last) {
+        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === last.id))) {
           result = await page(signal, result.next_cursor)
           if (signal.aborted) return
           rows.push(...result.items)
         }
-        const overlap = rows.findIndex(row => row.id === first.id)
-        if (overlap >= 0) rows.length = overlap
-        incoming.value = [...rows, ...incoming.value]
+        const boundary = rows.findIndex(row => row.id === last.id)
+        if (cursor.value && boundary >= 0) rows.length = boundary + 1
+        const seen = new Set(items.value.map(row => row.id))
+        incoming.value = rows.filter(row => !seen.has(row.id))
       } else {
         items.value = [...items.value, ...rows]
         cursor.value = result.next_cursor
@@ -54,18 +54,18 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       for (const row of rows) services.value.set(row.service_id, row.service_code ?? row.service_id)
       updatedAt.value = new Date().toISOString()
       error.value = null
-      // Allow the broker's last asynchronous history insert to finish.
-      settled = !append && finished.value && started - finishedAt >= 2000
     } catch (cause) {
       if (!signal.aborted) error.value = cause
       throw cause
     } finally {
-      if (!signal.aborted) pending.value = false
+      if (!signal.aborted) {
+        pending.value = false
+        older = false
+      }
     }
   }, 5000)
 
   function refresh() {
-    settled = false
     polling.reset()
     void polling.refresh()
   }
@@ -74,22 +74,22 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     refresh()
   }
   function reveal() {
-    items.value = [...incoming.value, ...items.value]
+    items.value = [...incoming.value, ...items.value].sort((a, b) => BigInt(a.id) > BigInt(b.id) ? -1 : 1)
     incoming.value = []
   }
 
-  watch([service, errorsOnly], () => {
+  watch([service, uuid, errorsOnly], () => {
     items.value = []
     incoming.value = []
     cursor.value = null
     error.value = null
     updatedAt.value = null
     older = false
+    pending.value = false
     refresh()
   }, { flush: 'sync' })
   watch(finished, () => {
-    finishedAt = Date.now()
-    if (open.value) refresh()
+    if (open.value && !older) refresh()
   })
   watch(open, (value) => {
     if (value) refresh()
@@ -98,6 +98,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       pending.value = false
     }
   })
-  return { open, service, errorsOnly, services, items, incoming, cursor, pending, error,
+  return { open, service, uuid, invalid, errorsOnly, services, items, incoming, cursor, pending, error,
     updatedAt, disconnected: computed(() => error.value !== null), refresh, more, reveal }
 }

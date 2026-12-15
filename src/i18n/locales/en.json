@@ -294,6 +294,8 @@
     "truncated": "Output truncated · original size: {bytes} bytes"
   },
   "broker": {
+    "byId": "By service UUID",
+    "enterId": "Enter a complete service UUID.",
     "title": "Broker requests",
     "service": "Service",
     "all": "All services",

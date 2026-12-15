@@ -39,7 +39,7 @@ afterEach(() => {
 it('preserves older pages while collecting multiple pages of new entries', async () => {
   expect(fetcher).not.toHaveBeenCalled()
   fetcher.mockResolvedValueOnce(page(['3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
-    .mockResolvedValueOnce(page(['6', '5'], 'between')).mockResolvedValueOnce(page(['4', '3'], 'old'))
+    .mockResolvedValueOnce(page(['6', '5'], 'between')).mockResolvedValueOnce(page(['4', '3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
   await toggle(true)
   await panel.get('button.button').trigger('click')
   await flushPromises()
@@ -51,7 +51,7 @@ it('preserves older pages while collecting multiple pages of new entries', async
   expect(panel.findAll('details.group p').map(p => p.text())).toEqual([6, 5, 4, 3, 2, 1].map(id => '/tickets/' + id))
   await toggle(false)
   await vi.advanceTimersByTimeAsync(10000)
-  expect(fetcher).toHaveBeenCalledTimes(4)
+  expect(fetcher).toHaveBeenCalledTimes(5)
 })
 
 it('filters on the server and ignores stale responses on filter changes and unmount', async () => {
@@ -76,7 +76,7 @@ it('filters on the server and ignores stale responses on filter changes and unmo
 
 it('distinguishes failure from empty and refreshes after the last history write', async () => {
   fetcher.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(page([]))
-    .mockResolvedValueOnce(page([])).mockResolvedValueOnce(page(['1']))
+    .mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([])).mockResolvedValueOnce(page(['1']))
   await toggle(true)
   expect(panel.find('[role=alert]').exists()).toBe(true)
   await panel.get('button.button').trigger('click')
@@ -85,7 +85,35 @@ it('distinguishes failure from empty and refreshes after the last history write'
   await panel.setProps({ finished: true })
   await flushPromises()
   expect(fetcher).toHaveBeenCalledTimes(3)
-  await vi.advanceTimersByTimeAsync(15000)
-  expect(fetcher).toHaveBeenCalledTimes(4)
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(fetcher).toHaveBeenCalledTimes(5)
   expect(panel.text()).toContain('403 · service')
+})
+
+it('reconciles delayed commits below the newest ID without losing an older page at completion', async () => {
+  let complete!: (value: Response) => void
+  const older = new Promise<Response>(resolve => { complete = resolve })
+  fetcher.mockResolvedValueOnce(page(['5', '3'], 'old')).mockReturnValueOnce(older)
+    .mockResolvedValueOnce(page(['5', '4', '3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
+  await toggle(true)
+  await panel.get('button.button').trigger('click')
+  await panel.setProps({ finished: true })
+  expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(false)
+  complete(page(['2', '1']))
+  await flushPromises()
+  expect(panel.findAll('details.group')).toHaveLength(4)
+  await vi.advanceTimersByTimeAsync(5000)
+  await panel.get('button.button').trigger('click')
+  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([5, 4, 3, 2, 1].map(id => '/tickets/' + id))
+})
+
+it('accepts a service UUID outside the loaded pages', async () => {
+  fetcher.mockResolvedValueOnce(page(['5'], 'older')).mockResolvedValueOnce(page([]))
+  await toggle(true)
+  await panel.get('select').setValue('custom')
+  await panel.get('input[type="checkbox"]').setValue(true)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  await panel.get('input.field').setValue(rid)
+  await flushPromises()
+  expect(fetcher.mock.calls[1][0]).toContain(`service_id=${rid}&errors_only=true`)
 })
