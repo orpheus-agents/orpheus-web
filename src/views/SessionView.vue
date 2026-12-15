@@ -12,6 +12,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import SessionInfo from '../components/SessionInfo.vue'
 import RunDetails from '../components/RunDetails.vue'
 import RunsPanel from '../components/RunsPanel.vue'
+import BrokerRequestsPanel from '../components/BrokerRequestsPanel.vue'
 import HistoryPanel from '../components/HistoryPanel.vue'
 import EventsPanel from '../components/EventsPanel.vue'
 import PageState from '../components/PageState.vue'
@@ -75,6 +76,7 @@ function refreshAll() {
               </RouterLink>
             </div>
             <HistoryPanel :key="run.id" :sid="sid" :rid="run.id" @changed="refresh" />
+            <BrokerRequestsPanel v-if="!runStale" :key="'broker-' + run.id" :sid="sid" :rid="run.id" :finished="run.finished_at !== null" />
           </div>
           <PageState v-else :loading="runPending" :error="runError" @retry="refresh" />
           <details :open="journal" class="panel" @toggle="journal = ($event.target as HTMLDetailsElement).open">

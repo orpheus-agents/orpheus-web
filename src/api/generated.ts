@@ -516,6 +516,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/{sid}/runs/{rid}/broker-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List broker requests for a run
+         * @description List broker requests for a run
+         */
+        get: operations["list_broker_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/{sid}/runs/{rid}/cancel": {
         parameters: {
             query?: never;
@@ -1210,6 +1230,27 @@ export type components = {
              */
             type: MessageItemType;
         };
+        BrokerRequest: {
+            id: string;
+            /** Format: date-time */
+            started_at: string;
+            duration_ms: number;
+            /** Format: uuid */
+            service_id: string;
+            /** @description Current service code, null if removed. */
+            service_code: string | null;
+            method: string;
+            /** @description Redacted path and query for display, null when withheld. */
+            request_target: string | null;
+            phase: string;
+            /** @enum {string} */
+            outcome: BrokerRequestOutcome;
+            http_status: number | null;
+        };
+        BrokerRequestPage: {
+            items: components["schemas"]["BrokerRequest"][];
+            next_cursor: string | null;
+        };
         /** RunPage */
         RunPage: {
             /** Items */
@@ -1618,6 +1659,8 @@ export type Usage = components['schemas']['Usage'];
 export type Message = components['schemas']['Message'];
 export type MessageEvent = components['schemas']['MessageEvent'];
 export type MessageItem = components['schemas']['MessageItem'];
+export type BrokerRequest = components['schemas']['BrokerRequest'];
+export type BrokerRequestPage = components['schemas']['BrokerRequestPage'];
 export type RunPage = components['schemas']['RunPage'];
 export type SessionPage = components['schemas']['SessionPage'];
 export type Position = components['schemas']['Position'];
@@ -3578,6 +3621,106 @@ export interface operations {
             };
         };
     };
+    list_broker_requests: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                service_id?: string;
+                errors_only?: boolean;
+            };
+            header?: never;
+            path: {
+                sid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrokerRequestPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     cancel_run: {
         parameters: {
             query?: never;
@@ -3989,6 +4132,14 @@ export enum MessageEventType {
 }
 export enum MessageItemType {
     message = "message"
+}
+export enum BrokerRequestOutcome {
+    upstream = "upstream",
+    denied = "denied",
+    unavailable = "unavailable",
+    transport_error = "transport_error",
+    timeout = "timeout",
+    client_disconnected = "client_disconnected"
 }
 export enum RunPhaseAnyOf0 {
     preparation = "preparation",

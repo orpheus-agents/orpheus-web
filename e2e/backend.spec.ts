@@ -109,6 +109,8 @@ test('production nginx, pinned core and browser auth work together', async ({ pa
   await page.getByRole('button', { name: 'codex', exact: true }).hover()
   await expect(page.getByRole('tooltip')).toHaveText('Integration sandbox')
   await page.mouse.move(0, 0)
+  await page.locator('summary', { hasText: 'Broker requests' }).click()
+  await expect(page.getByText('No broker requests recorded', { exact: true })).toBeVisible()
   // No worker is needed: cancelling an accepted run publishes a message delivery update.
   const cancelled = await request.post(`/api/v1/sessions/${sid}/runs/${rid}/cancel`, {
     headers: { Authorization: 'Bearer integration-only-key' },

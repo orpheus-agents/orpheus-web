@@ -22,6 +22,8 @@ entry is removed.
 
 Session and run cards show the service codes selected at each level. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
+Expand **Broker requests** to inspect a run’s HTTP calls, filter by service or
+errors, and copy request IDs for log lookup. Direct calls do not appear here.
 
 English/Russian, light/dark themes.
 
@@ -129,6 +131,12 @@ is no promise of compatibility with an arbitrary core image: update the pinned
 contract, code and tests, then deploy the tested core/UI pair together.
 
 ## Architecture
+
+An open broker panel keeps polling after the run finishes. In-flight HTTP calls
+can still complete, and concurrent history writes can commit out of ID order.
+Each refresh rechecks loaded pages for missing IDs. **Show new requests**
+inserts these rows in descending ID order. Select a known service or enter
+a service UUID to search beyond the pages already loaded.
 
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport

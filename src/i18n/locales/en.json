@@ -293,6 +293,32 @@
     "noOutput": "No output reported",
     "truncated": "Output truncated · original size: {bytes} bytes"
   },
+  "broker": {
+    "byId": "By service UUID",
+    "enterId": "Enter a complete service UUID.",
+    "title": "Broker requests",
+    "service": "Service",
+    "all": "All services",
+    "errors": "Errors only",
+    "empty": "No broker requests recorded",
+    "new": "Show new requests",
+    "time": "Time",
+    "method": "Method",
+    "result": "Result",
+    "duration": "Response time",
+    "hidden": "Address hidden",
+    "id": "Request ID",
+    "phase": "Phase",
+    "more": "Show more",
+    "outcome": {
+      "upstream": "service",
+      "denied": "broker denied",
+      "unavailable": "unavailable",
+      "transport_error": "transport error",
+      "timeout": "timeout",
+      "client_disconnected": "client disconnected"
+    }
+  },
   "events": {
     "title": "Technical event log",
     "sequence": "Sequence",

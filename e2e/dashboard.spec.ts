@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockAPI } from './fixtures'
 import { sid, rid, history, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
-import { ToolItemType, ToolCallEventType, CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
+import { BrokerRequestOutcome, ToolItemType, ToolCallEventType, CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
 
 test.beforeEach(async ({ page }) => { await mockAPI(page) })
 
@@ -562,3 +562,36 @@ test('missing or unavailable catalog entries never hide stored names', async ({ 
   await expect(page.getByRole('button', { name: 'default', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Back to sessions', exact: true }).locator('..').getByText('Reconnecting…')).toBeVisible()
 })
+
+for (const locale of ['en', 'ru'] as const) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`broker requests in ${locale}, ${theme}`, async ({ page }) => {
+      await page.addInitScript(value => localStorage.setItem('orpheus_locale', value), locale)
+      await page.emulateMedia({ colorScheme: theme })
+      let calls = 0
+      await page.route('**/broker-requests?*', route => {
+        calls++
+        const row = { id: '9223372036854775807', service_id: sid, service_code: 'redmine', started_at: timestamp, duration_ms: 184,
+          method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: '/issues.json?page=2&key=[REDACTED]' }
+        return route.fulfill({ json: { items: [row, { ...row, id: '916', service_id: rid, service_code: null,
+          request_target: null, outcome: BrokerRequestOutcome.denied }], next_cursor: null } })
+      })
+      await page.goto(`/sessions/${sid}/runs/${rid}`)
+      const title = page.locator('summary', { hasText: locale === 'ru' ? 'Запросы через брокер' : 'Broker requests' })
+      await expect(title).toBeVisible()
+      expect(calls).toBe(0)
+      await title.press('Enter')
+      const panel = title.locator('..')
+      const rows = panel.locator('details')
+      await expect(rows.first()).toContainText('redmine')
+      await expect(rows.last()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
+      await rows.first().locator('summary').press('Enter')
+      await expect(panel.getByText('/issues.json?page=2&key=[REDACTED]')).toBeVisible()
+      await expect(panel.locator('a')).toHaveCount(0)
+      await page.setViewportSize({ width: 320, height: 800 })
+      await rows.last().locator('summary').click()
+      await expect(panel.getByText(locale === 'ru' ? 'Адрес скрыт' : 'Address hidden')).toBeVisible()
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    })
+  }
+}
