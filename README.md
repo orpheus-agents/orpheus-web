@@ -22,6 +22,8 @@ entry is removed.
 
 Session and run cards show the service codes selected at each level. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
+Expand **Broker requests** to inspect a run’s HTTP calls, filter by service or
+errors, and copy request IDs for log lookup. Direct calls do not appear here.
 
 English/Russian, light/dark themes.
 
