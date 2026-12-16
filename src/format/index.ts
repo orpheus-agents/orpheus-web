@@ -78,11 +78,12 @@ export function formatAxisTime(timestamp: string, locale: string, timeZone: stri
   return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(new Date(timestamp))
 }
 
-export function requestFormatters(locale: string, timeZone: string) {
-  const options = { timeZone, hourCycle: 'h23', timeStyle: 'medium' } as const
-  return {
-    time: new Intl.DateTimeFormat(locale, options),
-    dateTime: new Intl.DateTimeFormat(locale, { ...options, dateStyle: 'medium' }),
-    duration: new Intl.NumberFormat(locale, { style: 'unit', unit: 'millisecond' }),
-  }
+export function formatRequestTime(timestamp: string, locale: string, timeZone: string, full = false) {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone, hourCycle: 'h23', timeStyle: 'medium', dateStyle: full ? 'medium' : undefined,
+  }).format(new Date(timestamp))
+}
+
+export function formatMilliseconds(value: number, locale: string) {
+  return new Intl.NumberFormat(locale, { style: 'unit', unit: 'millisecond' }).format(value)
 }
