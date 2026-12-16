@@ -568,11 +568,12 @@ for (const locale of ['en', 'ru'] as const) {
     test(`broker requests in ${locale}, ${theme}`, async ({ page }) => {
       await page.addInitScript(value => localStorage.setItem('orpheus_locale', value), locale)
       await page.emulateMedia({ colorScheme: theme })
+      const target = '/issues.json?page=2&key=[REDACTED]&query=' + 'example'.repeat(20)
       let calls = 0
       await page.route('**/broker-requests?*', route => {
         calls++
         const row = { id: '9223372036854775807', service_id: sid, service_code: 'redmine', started_at: timestamp, duration_ms: 184,
-          method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: '/issues.json?page=2&key=[REDACTED]' }
+          method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: target }
         return route.fulfill({ json: { items: [row, { ...row, id: '916', service_id: rid, service_code: null,
           request_target: null, outcome: BrokerRequestOutcome.denied }], next_cursor: null } })
       })
@@ -583,15 +584,151 @@ for (const locale of ['en', 'ru'] as const) {
       await title.press('Enter')
       const panel = title.locator('..')
       const rows = panel.locator('details')
-      await expect(rows.first()).toContainText('redmine')
-      await expect(rows.last()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
-      await rows.first().locator('summary').press('Enter')
-      await expect(panel.getByText('/issues.json?page=2&key=[REDACTED]')).toBeVisible()
+      await expect(rows.first()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
+      const summary = rows.last().locator('summary')
+      await expect(summary).toContainText('redmine')
+      const path = summary.getByText(target, { exact: true })
+      await expect(path).toHaveAttribute('title', target)
+      expect(await path.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true)
+      await expect(rows.last()).toHaveJSProperty('open', false)
+      await expect(rows.last()).toContainText('9223372036854775807')
+      await summary.press('Enter')
+      await expect(rows.last().locator('p')).toHaveText(target)
+      await expect(rows.last().locator('p')).toBeVisible()
       await expect(panel.locator('a')).toHaveCount(0)
       await page.setViewportSize({ width: 320, height: 800 })
-      await rows.last().locator('summary').click()
-      await expect(panel.getByText(locale === 'ru' ? 'Адрес скрыт' : 'Address hidden')).toBeVisible()
+      await rows.first().locator('summary').click()
+      await expect(rows.first().locator('p')).toHaveText(locale === 'ru' ? 'Адрес скрыт' : 'Address hidden')
+      await expect(rows.first().locator('summary [title]')).toHaveCount(0)
+      await expect(path).toBeVisible()
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     })
   }
 }
+
+function brokerRows(length: number) {
+  return Array.from({ length }, (_, i) => ({
+    id: String(i + 1), service_id: sid, service_code: 'helpdesk', started_at: timestamp, duration_ms: 10,
+    method: 'GET', phase: 'agent', http_status: 200, outcome: BrokerRequestOutcome.upstream, request_target: '/tickets/' + (i + 1),
+  })).reverse()
+}
+
+test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
+  const items = brokerRows(1000)
+  let count = 40
+  await page.route('**/broker-requests?*', route => {
+    const end = Number(new URL(route.request().url()).searchParams.get('cursor') ?? count)
+    return route.fulfill({ json: { items: items.slice(1000 - end, 1050 - end), next_cursor: end > 50 ? String(end - 50) : null } })
+  })
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const first = panel.locator('summary [title="/tickets/1"]')
+  await first.click()
+  const expanded = panel.locator('details[open] p')
+  await expect(expanded).toHaveText('/tickets/1')
+  const position = await first.evaluate(el => el.getBoundingClientRect().top)
+  count = 1000
+  await panel.getByRole('button', { name: 'Refresh' }).click()
+  await expect.poll(() => panel.evaluate(el => el.scrollHeight)).toBeGreaterThan(40000)
+  expect(await first.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(position, 0)
+  expect(await panel.locator('details').count()).toBeLessThan(150)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(panel.locator('summary [title="/tickets/1000"]')).toBeVisible()
+  await expect(panel.locator('summary [title="/tickets/500"]')).toHaveCount(0)
+  await title.scrollIntoViewIfNeeded()
+  await expect(expanded).toHaveText('/tickets/1')
+})
+
+test('a late commit preserves keyboard focus on the expanded request', async ({ page }) => {
+  await page.clock.install()
+  const items = brokerRows(40)
+  let committed = false
+  await page.route('**/broker-requests?*', route => route.fulfill({
+    json: { items: committed ? items : items.filter(row => row.id !== '2'), next_cursor: null },
+  }))
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  await expect(panel.locator('[title="/tickets/1"]')).toHaveCount(1)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const row = panel.locator('details').filter({ has: page.locator('[title="/tickets/26"]') })
+  await row.locator('summary').press('Enter')
+  const copy = row.getByRole('button')
+  await copy.focus()
+  committed = true
+  await page.clock.fastForward(5000)
+  await expect(panel.locator('[title="/tickets/2"]')).toHaveCount(1)
+  await expect(copy).toBeFocused()
+})
+
+test('Tab follows the focused broker request when the viewport is elsewhere', async ({ page }) => {
+  await page.route('**/broker-requests?*', route => route.fulfill({ json: { items: brokerRows(400), next_cursor: null } }))
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const summary = (id: number) => panel.locator('summary').filter({ has: page.locator('[title="/tickets/' + id + '"]') })
+  await panel.getByRole('button', { name: 'Refresh' }).focus()
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(summary(400)).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(summary(1)).toBeFocused()
+  await summary(49).focus()
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(summary(400)).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(summary(50)).toBeFocused()
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(summary(400)).toBeInViewport()
+  await page.keyboard.press('Shift+Tab')
+  await expect(summary(49)).toBeFocused()
+})
+
+test('offscreen broker blocks grow with late requests', async ({ page }) => {
+  await page.clock.install()
+  const items = brokerRows(400)
+  let committed = false
+  await page.route('**/broker-requests?*', route => route.fulfill({
+    json: { items: committed ? items : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
+  }))
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const block = panel.locator('.request-block').nth(1)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
+  await expect(block.locator('summary')).toHaveCount(1)
+  const height = await block.evaluate(el => el.clientHeight)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(block.locator('summary')).toHaveCount(0)
+  committed = true
+  await page.clock.fastForward(5000)
+  await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height * 25)
+})
+
+test('expanded broker targets reflow while offscreen', async ({ page }) => {
+  const items = brokerRows(400)
+  items.find(row => row.id === '25')!.request_target = '/tickets/?q=' + 'example'.repeat(160)
+  await page.route('**/broker-requests?*', route => route.fulfill({ json: { items, next_cursor: null } }))
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const block = panel.locator('.request-block').nth(1)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
+  await block.locator('summary').first().click()
+  await expect(block.locator('details[open] p')).toBeVisible()
+  await title.focus()
+  await page.setViewportSize({ width: 390, height: 800 })
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(block).not.toBeInViewport()
+  const narrow = await block.evaluate(el => el.clientHeight)
+  await page.setViewportSize({ width: 1440, height: 800 })
+  const wide = await block.evaluate(el => el.clientHeight)
+  expect(wide).toBeLessThan(narrow)
+  await block.scrollIntoViewIfNeeded()
+  expect(await block.evaluate(el => el.clientHeight)).toBe(wide)
+})

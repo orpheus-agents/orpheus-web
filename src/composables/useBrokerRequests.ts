@@ -12,7 +12,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const errorsOnly = ref(false)
   const services = ref(new Map<string, string>())
   const items = shallowRef<BrokerRequest[]>([])
-  const incoming = shallowRef<BrokerRequest[]>([])
   const cursor = ref<string | null>(null)
   const pending = ref(false)
   const error = shallowRef<unknown>(null)
@@ -29,26 +28,27 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const polling = usePolling(async (signal) => {
     if (!open.value || invalid.value) return
     pending.value = true
-    const append = older
+    const loadOlder = older
     try {
-      const last = items.value.at(-1)
-      let result = await page(signal, append ? cursor.value! : undefined)
+      const oldest = items.value[0]
+      let result = await page(signal, loadOlder ? cursor.value! : undefined)
       if (signal.aborted) return
       const rows = [...result.items]
       // IDs are allocated before commit. Recheck the visible range, including
       // gaps below the newest ID, without advancing the older-page cursor.
-      if (!append && last) {
-        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === last.id))) {
+      if (!loadOlder && oldest) {
+        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === oldest.id))) {
           result = await page(signal, result.next_cursor)
           if (signal.aborted) return
           rows.push(...result.items)
         }
-        const boundary = rows.findIndex(row => row.id === last.id)
+        const boundary = rows.findIndex(row => row.id === oldest.id)
         if (cursor.value && boundary >= 0) rows.length = boundary + 1
-        const seen = new Set(items.value.map(row => row.id))
-        incoming.value = rows.filter(row => !seen.has(row.id))
+        // Pages arrive newest first. Replace the whole loaded range so late
+        // commits land in order and Vue can reuse expanded rows by ID.
+        items.value = rows.reverse()
       } else {
-        items.value = [...items.value, ...rows]
+        items.value = [...rows.reverse(), ...items.value]
         cursor.value = result.next_cursor
       }
       for (const row of rows) services.value.set(row.service_id, row.service_code ?? row.service_id)
@@ -73,14 +73,9 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     older = true
     refresh()
   }
-  function reveal() {
-    items.value = [...incoming.value, ...items.value].sort((a, b) => BigInt(a.id) > BigInt(b.id) ? -1 : 1)
-    incoming.value = []
-  }
 
   watch([service, uuid, errorsOnly], () => {
     items.value = []
-    incoming.value = []
     cursor.value = null
     error.value = null
     updatedAt.value = null
@@ -98,6 +93,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       pending.value = false
     }
   })
-  return { open, service, uuid, invalid, errorsOnly, services, items, incoming, cursor, pending, error,
-    updatedAt, disconnected: computed(() => error.value !== null), refresh, more, reveal }
+  return { open, service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
+    updatedAt, disconnected: computed(() => error.value !== null), refresh, more }
 }
