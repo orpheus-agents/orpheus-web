@@ -14,8 +14,20 @@ import CopyButton from './CopyButton.vue'
 const props = defineProps<{ sid: string; rid: string; finished: boolean }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
-const { open, service, uuid, invalid, errorsOnly, services, items, incoming, cursor, pending, error,
-  updatedAt, disconnected, refresh, more, reveal } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
+const { open, service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
+  updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
+
+function methodColor(method: string) {
+  switch (method) {
+    case 'GET':
+    case 'HEAD': return 'text-muted'
+    case 'POST':
+    case 'PUT':
+    case 'PATCH': return 'text-accent-ink'
+    case 'DELETE': return 'text-danger-ink'
+    default: return 'text-ink'
+  }
+}
 </script>
 <template>
   <details class="panel @container" @toggle.self="open = ($event.target as HTMLDetailsElement).open">
@@ -38,24 +50,34 @@ const { open, service, uuid, invalid, errorsOnly, services, items, incoming, cur
       <PageState v-else-if="!updatedAt" :loading="pending" :error="error" @retry="refresh" />
       <EmptyState v-else-if="!items.length" :title="t('broker.empty')" />
       <template v-else>
-        <button v-if="incoming.length" class="button w-full" @click="reveal">{{ t('broker.new') }}</button>
+        <div v-if="cursor" class="border-t border-line p-4 text-center">
+          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
+        </div>
         <div class="request-grid caps hidden text-[11px] text-muted @2xl:grid" aria-hidden="true">
           <span>{{ t('broker.time') }}</span><span>{{ t('broker.service') }}</span>
-          <span>{{ t('broker.method') }}</span><span>{{ t('broker.result') }}</span>
+          <span>{{ t('broker.request') }}</span><span>{{ t('broker.result') }}</span>
           <span class="text-right">{{ t('broker.duration') }}</span>
         </div>
         <details v-for="row in items" :key="row.id" class="group border-t border-line">
           <summary class="request-grid grid cursor-pointer list-none font-mono text-xs hover:bg-surface-subtle">
-            <span class="flex items-center gap-1">
-              <ChevronRight class="size-3 shrink-0 group-open:rotate-90" aria-hidden="true" />
-              <time :datetime="row.started_at">{{ formatRequestTime(row.started_at, locale, timeZone) }}</time>
+            <span class="flex min-w-0 items-center gap-3 @2xl:contents">
+              <span class="flex items-center gap-1">
+                <ChevronRight class="size-3 shrink-0 group-open:rotate-90" aria-hidden="true" />
+                <time :datetime="row.started_at">{{ formatRequestTime(row.started_at, locale, timeZone) }}</time>
+              </span>
+              <span class="mr-auto wrap-anywhere">{{ row.service_code ?? row.service_id }}</span>
+              <span class="shrink-0 text-right @2xl:col-start-5 @2xl:row-start-1">{{ formatMilliseconds(row.duration_ms, locale) }}</span>
             </span>
-            <span class="break-all">{{ row.service_code ?? row.service_id }}</span>
-            <span class="break-all">{{ row.method }}</span>
-            <span class="col-span-2 @2xl:col-span-1" :class="{ 'text-danger-ink': row.outcome !== BrokerRequestOutcome.upstream || (row.http_status ?? 0) >= 400 }">
-              {{ row.http_status === null ? '' : row.http_status + ' · ' }}{{ t(`broker.outcome.${row.outcome}`) }}
+            <span class="flex min-w-0 items-center gap-3 @2xl:contents">
+              <span class="flex min-w-0 flex-1 items-center gap-2">
+                <span class="max-w-1/2 shrink-0 break-all font-semibold" :class="methodColor(row.method)">{{ row.method }}</span>
+                <span v-if="row.request_target !== null" class="truncate font-code" :title="row.request_target">{{ row.request_target }}</span>
+                <span v-else class="truncate text-muted">{{ t('broker.hidden') }}</span>
+              </span>
+              <span class="max-w-2/5 text-right @2xl:max-w-none @2xl:text-left" :class="{ 'text-danger-ink': row.outcome !== BrokerRequestOutcome.upstream || (row.http_status ?? 0) >= 400 }">
+                {{ row.http_status === null ? '' : row.http_status + ' · ' }}{{ t(`broker.outcome.${row.outcome}`) }}
+              </span>
             </span>
-            <span class="text-right">{{ formatMilliseconds(row.duration_ms, locale) }}</span>
           </summary>
           <div class="space-y-2 bg-surface px-4 py-3 font-mono text-xs">
             <p class="break-all font-code">{{ row.request_target ?? t('broker.hidden') }}</p>
@@ -66,21 +88,18 @@ const { open, service, uuid, invalid, errorsOnly, services, items, incoming, cur
             </div>
           </div>
         </details>
-        <div v-if="cursor" class="border-t border-line p-4 text-center">
-          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
-        </div>
       </template>
     </div>
   </details>
 </template>
 <style scoped>
 .request-grid {
-  grid-template-columns: auto minmax(0, 1fr) minmax(4rem, auto);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: 0.5rem 0.75rem;
   padding: 0.75rem 1rem;
 }
 @container (min-width: 42rem) {
-  .request-grid { grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem minmax(0, 1.2fr) 7rem; }
+  .request-grid { grid-template-columns: 5rem min(11rem, 22%) minmax(0, 1fr) min(9rem, 16%) 6rem; }
 }
 </style>

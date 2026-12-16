@@ -568,11 +568,12 @@ for (const locale of ['en', 'ru'] as const) {
     test(`broker requests in ${locale}, ${theme}`, async ({ page }) => {
       await page.addInitScript(value => localStorage.setItem('orpheus_locale', value), locale)
       await page.emulateMedia({ colorScheme: theme })
+      const target = '/issues.json?page=2&key=[REDACTED]&query=' + 'example'.repeat(20)
       let calls = 0
       await page.route('**/broker-requests?*', route => {
         calls++
         const row = { id: '9223372036854775807', service_id: sid, service_code: 'redmine', started_at: timestamp, duration_ms: 184,
-          method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: '/issues.json?page=2&key=[REDACTED]' }
+          method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: target }
         return route.fulfill({ json: { items: [row, { ...row, id: '916', service_id: rid, service_code: null,
           request_target: null, outcome: BrokerRequestOutcome.denied }], next_cursor: null } })
       })
@@ -583,14 +584,21 @@ for (const locale of ['en', 'ru'] as const) {
       await title.press('Enter')
       const panel = title.locator('..')
       const rows = panel.locator('details')
-      await expect(rows.first()).toContainText('redmine')
-      await expect(rows.last()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
-      await rows.first().locator('summary').press('Enter')
-      await expect(panel.getByText('/issues.json?page=2&key=[REDACTED]')).toBeVisible()
+      await expect(rows.first()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
+      const summary = rows.last().locator('summary')
+      await expect(summary).toContainText('redmine')
+      const path = summary.getByText(target, { exact: true })
+      await expect(path).toHaveAttribute('title', target)
+      expect(await path.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true)
+      await summary.press('Enter')
+      await expect(rows.last().locator('p')).toHaveText(target)
+      await expect(rows.last().locator('p')).toBeVisible()
       await expect(panel.locator('a')).toHaveCount(0)
       await page.setViewportSize({ width: 320, height: 800 })
-      await rows.last().locator('summary').click()
-      await expect(panel.getByText(locale === 'ru' ? 'Адрес скрыт' : 'Address hidden')).toBeVisible()
+      await rows.first().locator('summary').click()
+      await expect(rows.first().locator('p')).toHaveText(locale === 'ru' ? 'Адрес скрыт' : 'Address hidden')
+      await expect(rows.first().locator('summary [title]')).toHaveCount(0)
+      await expect(path).toBeVisible()
       expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     })
   }

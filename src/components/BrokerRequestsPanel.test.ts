@@ -6,10 +6,10 @@ import { createTestI18n } from '../test/i18n'
 import BrokerRequestsPanel from './BrokerRequestsPanel.vue'
 
 const fetcher = vi.fn<typeof fetch>()
-function page(ids: string[], next_cursor: string | null = null) {
+function page(ids: string[], next_cursor: string | null = null, method = 'GET') {
   const items = ids.map((id): BrokerRequest => ({
     id, service_id: sid, service_code: 'helpdesk', started_at: timestamp, duration_ms: 43,
-    phase: 'agent', outcome: BrokerRequestOutcome.upstream, http_status: 403, method: 'GET', request_target: '/tickets/' + id,
+    phase: 'agent', outcome: BrokerRequestOutcome.upstream, http_status: 403, method, request_target: '/tickets/' + id,
   }))
   return Response.json({ items, next_cursor })
 }
@@ -36,7 +36,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('preserves older pages while collecting multiple pages of new entries', async () => {
+it('automatically appends multiple pages of new requests without collapsing earlier rows', async () => {
   expect(fetcher).not.toHaveBeenCalled()
   fetcher.mockResolvedValueOnce(page(['3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
     .mockResolvedValueOnce(page(['6', '5'], 'between')).mockResolvedValueOnce(page(['4', '3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
@@ -44,11 +44,15 @@ it('preserves older pages while collecting multiple pages of new entries', async
   await panel.get('button.button').trigger('click')
   await flushPromises()
   expect(fetcher.mock.calls[1][0]).toContain('cursor=old')
+  const first = panel.get('details.group')
+  expect(first.text()).toContain('/tickets/1')
+  first.element.setAttribute('open', '')
   await vi.advanceTimersByTimeAsync(5000)
+  expect(first.attributes('open')).toBeDefined()
+  expect(panel.get('details.group').element).toBe(first.element)
   expect(fetcher.mock.calls[3][0]).toContain('cursor=between')
-  expect(panel.findAll('details.group')).toHaveLength(3)
-  await panel.get('button.button').trigger('click')
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([6, 5, 4, 3, 2, 1].map(id => '/tickets/' + id))
+  expect(panel.find('button.button').exists()).toBe(false)
+  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5, 6].map(id => '/tickets/' + id))
   await toggle(false)
   await vi.advanceTimersByTimeAsync(10000)
   expect(fetcher).toHaveBeenCalledTimes(5)
@@ -103,8 +107,7 @@ it('reconciles delayed commits below the newest ID without losing an older page 
   await flushPromises()
   expect(panel.findAll('details.group')).toHaveLength(4)
   await vi.advanceTimersByTimeAsync(5000)
-  await panel.get('button.button').trigger('click')
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([5, 4, 3, 2, 1].map(id => '/tickets/' + id))
+  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
 })
 
 it('accepts a service UUID outside the loaded pages', async () => {
@@ -116,4 +119,29 @@ it('accepts a service UUID outside the loaded pages', async () => {
   await panel.get('input.field').setValue(rid)
   await flushPromises()
   expect(fetcher.mock.calls[1][0]).toContain(`service_id=${rid}&errors_only=true`)
+})
+
+it('keeps the previous-page cursor when the newest page shifts', async () => {
+  fetcher.mockResolvedValueOnce(page(['4', '3'], 'old'))
+    .mockResolvedValueOnce(page(['5', '4'], 'shifted')).mockResolvedValueOnce(page(['3', '2'], 'older'))
+    .mockResolvedValueOnce(page(['2', '1']))
+  await toggle(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(panel.findAll('details.group p').map(p => p.text())).toEqual(['/tickets/3', '/tickets/4', '/tickets/5'])
+  await panel.get('button.button').trigger('click')
+  await flushPromises()
+  expect(fetcher.mock.calls[3][0]).toContain('cursor=old')
+  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
+})
+
+it.each([
+  ['GET', 'text-muted'], ['HEAD', 'text-muted'],
+  ['POST', 'text-accent-ink'], ['PUT', 'text-accent-ink'], ['PATCH', 'text-accent-ink'],
+  ['DELETE', 'text-danger-ink'], ['OPTIONS', 'text-ink'],
+])('styles %s and shows the recorded target in the summary', async (method, color) => {
+  fetcher.mockResolvedValueOnce(page(['1'], null, method))
+  await toggle(true)
+  const summary = panel.get('details.group summary')
+  expect(summary.get('.' + color).text()).toBe(method)
+  expect(summary.get('[title="/tickets/1"]').text()).toBe('/tickets/1')
 })

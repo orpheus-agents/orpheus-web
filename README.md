@@ -23,7 +23,9 @@ entry is removed.
 Session and run cards show the service codes selected at each level. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
 Expand **Broker requests** to inspect a run’s HTTP calls, filter by service or
-errors, and copy request IDs for log lookup. Direct calls do not appear here.
+errors, and copy request IDs for log lookup. New entries appear automatically
+at the bottom. Load earlier requests at the top. Hover over a truncated path
+or expand the row to read the full recorded target. Direct calls do not appear here.
 
 English/Russian, light/dark themes.
 
@@ -134,8 +136,8 @@ contract, code and tests, then deploy the tested core/UI pair together.
 
 An open broker panel keeps polling after the run finishes. In-flight HTTP calls
 can still complete, and concurrent history writes can commit out of ID order.
-Each refresh rechecks loaded pages for missing IDs. **Show new requests**
-inserts these rows in descending ID order. Select a known service or enter
+Each refresh rechecks loaded pages for missing IDs and displays all loaded
+rows in ascending ID order. Select a known service or enter
 a service UUID to search beyond the pages already loaded.
 
 ```text
