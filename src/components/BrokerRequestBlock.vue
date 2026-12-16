@@ -7,7 +7,7 @@ import { useSettings } from '../composables/useSettings'
 import { formatMilliseconds, formatRequestTime } from '../format'
 import CopyButton from './CopyButton.vue'
 
-const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; nearFocus: boolean }>()
+const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; keepMounted: boolean }>()
 const emit = defineEmits<{ toggleRow: [id: string, isOpen: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
@@ -26,12 +26,14 @@ function methodColor(method: string) {
 
 const block = ref<HTMLElement>()
 const visible = ref(typeof IntersectionObserver === 'undefined')
-const render = computed(() => visible.value || props.nearFocus)
+// Expanded targets can wrap to many lines after a resize. Keep the real
+// disclosure in the layout instead of estimating its height.
+const render = computed(() => visible.value || props.keepMounted || props.rows.some(row => props.expanded.has(row.id)))
 const extraHeight = ref(0)
 let observer: IntersectionObserver | undefined
 
-// Retain the extra space for wrapping and expanded details. CSS accounts
-// for the current number of rows and the responsive summary layout.
+// Retain space for wrapped summaries. CSS accounts for new rows and
+// the responsive layout.
 watch(render, (mounted) => {
   if (mounted || !block.value) return
   const rowHeight = parseFloat(getComputedStyle(block.value).getPropertyValue('--row-height'))

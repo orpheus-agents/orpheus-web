@@ -30,8 +30,10 @@ const focusedIndex = computed(() => blocks.value.findIndex(([key]) => key === fo
 const expanded = reactive(new Set<string>())
 watch([service, uuid, errorsOnly], () => expanded.clear())
 
-function nearFocus(index: number) {
-  return focusedIndex.value >= 0 && Math.abs(index - focusedIndex.value) <= 1
+function keepMounted(index: number) {
+  // Tab and Shift+Tab can enter from either end of the feed.
+  return index === 0 || index === blocks.value.length - 1
+    || (focusedIndex.value >= 0 && Math.abs(index - focusedIndex.value) <= 1)
 }
 
 function leaveBlock(event: FocusEvent) {
@@ -77,7 +79,7 @@ function toggleRow(id: string, isOpen: boolean) {
         </div>
         <BrokerRequestBlock
           v-for="([key, block], index) in blocks" :key="key" :rows="block" :expanded="expanded"
-          :near-focus="nearFocus(index)"
+          :keep-mounted="keepMounted(index)"
           @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
         />
       </template>
