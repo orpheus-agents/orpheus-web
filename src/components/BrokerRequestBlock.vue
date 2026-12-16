@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight } from 'lucide-vue-next'
 import { BrokerRequestOutcome, type BrokerRequest } from '../api/generated'
@@ -7,7 +7,7 @@ import { useSettings } from '../composables/useSettings'
 import { formatMilliseconds, formatRequestTime } from '../format'
 import CopyButton from './CopyButton.vue'
 
-defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string> }>()
+const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; nearFocus: boolean }>()
 const emit = defineEmits<{ toggleRow: [id: string, isOpen: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
@@ -25,18 +25,23 @@ function methodColor(method: string) {
 }
 
 const block = ref<HTMLElement>()
-const focused = ref(false)
 const visible = ref(typeof IntersectionObserver === 'undefined')
-const height = ref<number>()
+const render = computed(() => visible.value || props.nearFocus)
+const extraHeight = ref(0)
 let observer: IntersectionObserver | undefined
 
-// Keep the space occupied by offscreen rows, including expanded details.
-// Render ahead of the viewport so keyboard navigation reaches the next block.
+// Retain the extra space for wrapping and expanded details. CSS accounts
+// for the current number of rows and the responsive summary layout.
+watch(render, (mounted) => {
+  if (mounted || !block.value) return
+  const rowHeight = parseFloat(getComputedStyle(block.value).getPropertyValue('--row-height'))
+  extraHeight.value = block.value.offsetHeight - block.value.childElementCount * rowHeight
+})
+
 onMounted(() => {
   if (visible.value) return
   observer = new IntersectionObserver(entries => {
     const entry = entries[entries.length - 1]
-    if (visible.value) height.value = entry.boundingClientRect.height
     visible.value = entry.isIntersecting
   }, { rootMargin: '1000px 0px' })
   observer.observe(block.value!)
@@ -45,8 +50,8 @@ onUnmounted(() => observer?.disconnect())
 </script>
 
 <template>
-  <div ref="block" @focusin="focused = true" @focusout="focused = false">
-    <template v-if="visible || focused">
+  <div ref="block" class="request-block">
+    <template v-if="render">
       <details
         v-for="row in rows" :key="row.id" v-memo="[row.id, row.service_code, locale, timeZone, expanded.has(row.id)]"
         class="group border-t border-line" :open="expanded.has(row.id)" @toggle="emit('toggleRow', row.id, ($event.target as HTMLDetailsElement).open)"
@@ -71,23 +76,24 @@ onUnmounted(() => observer?.disconnect())
             </span>
           </span>
         </summary>
-        <div v-if="expanded.has(row.id)" class="space-y-2 bg-surface px-4 py-3 font-mono text-xs">
+        <div class="space-y-2 bg-surface px-4 py-3 font-mono text-xs">
           <p class="break-all font-code">{{ row.request_target ?? t('broker.hidden') }}</p>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted">
-            <span class="flex min-w-0 items-center gap-2"><span class="break-all">{{ t('broker.id') }} {{ row.id }}</span><CopyButton :value="row.id" /></span>
+            <span class="flex min-w-0 items-center gap-2"><span class="break-all">{{ t('broker.id') }} {{ row.id }}</span><CopyButton v-if="expanded.has(row.id)" :value="row.id" /></span>
             <span>{{ t('broker.phase') }} {{ row.phase }}</span>
-            <time :datetime="row.started_at">{{ formatRequestTime(row.started_at, locale, timeZone, true) }}</time>
+            <time v-if="expanded.has(row.id)" :datetime="row.started_at">{{ formatRequestTime(row.started_at, locale, timeZone, true) }}</time>
           </div>
         </div>
       </details>
     </template>
-    <div v-else class="spacer" :style="{ height: height ? height + 'px' : undefined, '--rows': rows.length }" />
+    <div v-else class="spacer" :style="{ '--extra': extraHeight + 'px', '--rows': rows.length }" />
   </div>
 </template>
 
 <style scoped>
-.spacer { height: calc(var(--rows) * 65px); }
+.request-block { --row-height: 65px; }
+.spacer { height: calc(var(--rows) * var(--row-height) + var(--extra)); }
 @container (min-width: 42rem) {
-  .spacer { height: calc(var(--rows) * 41px); }
+  .request-block { --row-height: 41px; }
 }
 </style>

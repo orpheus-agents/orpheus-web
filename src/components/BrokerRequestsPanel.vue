@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, toRef, watch } from 'vue'
+import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BrokerRequest } from '../api/generated'
 import { useBrokerRequests } from '../composables/useBrokerRequests'
@@ -22,10 +22,24 @@ const blocks = computed(() => {
     if (group) group.push(row)
     else groups.set(key, [row])
   }
-  return groups
+  return Array.from(groups)
 })
+// Keep both neighbours in the tab order even if the user scrolls away.
+const focused = ref<string>()
+const focusedIndex = computed(() => blocks.value.findIndex(([key]) => key === focused.value))
 const expanded = reactive(new Set<string>())
 watch([service, uuid, errorsOnly], () => expanded.clear())
+
+function nearFocus(index: number) {
+  return focusedIndex.value >= 0 && Math.abs(index - focusedIndex.value) <= 1
+}
+
+function leaveBlock(event: FocusEvent) {
+  // Focusout fires before focusin. Keep the destination mounted during Tab.
+  if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.request-block'))) {
+    focused.value = undefined
+  }
+}
 
 function toggleRow(id: string, isOpen: boolean) {
   if (isOpen) expanded.add(id)
@@ -62,7 +76,9 @@ function toggleRow(id: string, isOpen: boolean) {
           <span class="text-right">{{ t('broker.duration') }}</span>
         </div>
         <BrokerRequestBlock
-          v-for="[key, block] in blocks" :key="key" :rows="block" :expanded="expanded" @toggle-row="toggleRow"
+          v-for="([key, block], index) in blocks" :key="key" :rows="block" :expanded="expanded"
+          :near-focus="nearFocus(index)"
+          @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
         />
       </template>
     </div>
