@@ -47,12 +47,13 @@ it('automatically appends multiple pages of new requests without collapsing earl
   const first = panel.get('details.group')
   expect(first.text()).toContain('/tickets/1')
   first.element.setAttribute('open', '')
+  await first.trigger('toggle')
   await vi.advanceTimersByTimeAsync(5000)
   expect(first.attributes('open')).toBeDefined()
   expect(panel.get('details.group').element).toBe(first.element)
   expect(fetcher.mock.calls[3][0]).toContain('cursor=between')
   expect(panel.find('button.button').exists()).toBe(false)
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5, 6].map(id => '/tickets/' + id))
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual([1, 2, 3, 4, 5, 6].map(id => '/tickets/' + id))
   await toggle(false)
   await vi.advanceTimersByTimeAsync(10000)
   expect(fetcher).toHaveBeenCalledTimes(5)
@@ -107,7 +108,7 @@ it('reconciles delayed commits below the newest ID without losing an older page 
   await flushPromises()
   expect(panel.findAll('details.group')).toHaveLength(4)
   await vi.advanceTimersByTimeAsync(5000)
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
 })
 
 it('accepts a service UUID outside the loaded pages', async () => {
@@ -127,11 +128,11 @@ it('keeps the previous-page cursor when the newest page shifts', async () => {
     .mockResolvedValueOnce(page(['2', '1']))
   await toggle(true)
   await vi.advanceTimersByTimeAsync(5000)
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual(['/tickets/3', '/tickets/4', '/tickets/5'])
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual(['/tickets/3', '/tickets/4', '/tickets/5'])
   await panel.get('button.button').trigger('click')
   await flushPromises()
   expect(fetcher.mock.calls[3][0]).toContain('cursor=old')
-  expect(panel.findAll('details.group p').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
 })
 
 it.each([

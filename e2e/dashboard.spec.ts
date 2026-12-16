@@ -603,3 +603,34 @@ for (const locale of ['en', 'ru'] as const) {
     })
   }
 }
+
+test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({
+    id: String(i + 1), service_id: sid, service_code: 'helpdesk', started_at: timestamp, duration_ms: 10,
+    method: 'GET', phase: 'agent', http_status: 200, outcome: BrokerRequestOutcome.upstream, request_target: '/tickets/' + (i + 1),
+  })).reverse()
+  let count = 40
+  await page.route('**/broker-requests?*', route => {
+    const end = Number(new URL(route.request().url()).searchParams.get('cursor') ?? count)
+    return route.fulfill({ json: { items: items.slice(1000 - end, 1050 - end), next_cursor: end > 50 ? String(end - 50) : null } })
+  })
+  await page.goto('/sessions/' + sid + '/runs/' + rid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const first = panel.locator('summary [title="/tickets/1"]')
+  await first.click()
+  const expanded = panel.locator('details[open] p')
+  await expect(expanded).toHaveText('/tickets/1')
+  const position = await first.evaluate(el => el.getBoundingClientRect().top)
+  count = 1000
+  await panel.getByRole('button', { name: 'Refresh' }).click()
+  await expect.poll(() => panel.evaluate(el => el.scrollHeight)).toBeGreaterThan(40000)
+  expect(await first.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(position, 0)
+  expect(await panel.locator('details').count()).toBeLessThan(150)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  await expect(panel.locator('summary [title="/tickets/1000"]')).toBeVisible()
+  await expect(first).toHaveCount(0)
+  await title.scrollIntoViewIfNeeded()
+  await expect(expanded).toHaveText('/tickets/1')
+})
