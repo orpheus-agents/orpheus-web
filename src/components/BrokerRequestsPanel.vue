@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { BrokerRequest } from '../api/generated'
 import { useBrokerRequests } from '../composables/useBrokerRequests'
 import BrokerRequestBlock from './BrokerRequestBlock.vue'
 import RefreshStatus from './RefreshStatus.vue'
@@ -12,9 +13,17 @@ const { t } = useI18n()
 const { open, service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
   updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
 
-const blockSize = 25
-const blocks = computed(() => Array.from({ length: Math.ceil(items.value.length / blockSize) },
-  (_, index) => items.value.slice(index * blockSize, (index + 1) * blockSize)))
+// A delayed insert must not move a focused row into a different component.
+const blocks = computed(() => {
+  const groups = new Map<string, BrokerRequest[]>()
+  for (const row of items.value) {
+    const key = String(BigInt(row.id) / 25n)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return groups
+})
 const expanded = reactive(new Set<string>())
 watch([service, uuid, errorsOnly], () => expanded.clear())
 
@@ -53,7 +62,7 @@ function toggleRow(id: string, isOpen: boolean) {
           <span class="text-right">{{ t('broker.duration') }}</span>
         </div>
         <BrokerRequestBlock
-          v-for="(block, index) in blocks" :key="index" :rows="block" :expanded="expanded" @toggle-row="toggleRow"
+          v-for="[key, block] in blocks" :key="key" :rows="block" :expanded="expanded" @toggle-row="toggleRow"
         />
       </template>
     </div>
