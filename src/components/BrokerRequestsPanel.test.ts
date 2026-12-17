@@ -120,6 +120,54 @@ it('reports failed pagination once and retries from the same cursor', async () =
   expect(panel.findAll('details.group')).toHaveLength(2)
 })
 
+it('retains the page during a service change and uses only the replacement cursor', async () => {
+  let release!: (response: Response) => void
+  fetcher.mockResolvedValueOnce(page(['1', '2'], 'previous'))
+    .mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+    .mockResolvedValueOnce(page(['5']))
+  await toggle(true)
+  await panel.get('select').setValue(sid)
+  expect(panel.get('[inert]').findAll('summary')).toHaveLength(2)
+  expect(panel.attributes('aria-busy')).toBe('true')
+  expect(panel.get('button.button').attributes('aria-disabled')).toBe('true')
+  expect(fetcher.mock.calls[1][0]).toContain(`?order=asc&service_id=${sid}&errors_only=false`)
+  release(page(['4'], 'replacement'))
+  await flushPromises()
+  expect(panel.find('[inert]').exists()).toBe(false)
+  expect(panel.findAll('summary')).toHaveLength(1)
+  await panel.get('button.button').trigger('click')
+  await flushPromises()
+  expect(fetcher.mock.calls[2][0]).toContain('cursor=replacement')
+  expect(panel.findAll('summary').map(row => row.attributes('data-request-id'))).toEqual(['4', '5'])
+})
+
+it('discards the previous filter on failure and retries the first page of the new filter', async () => {
+  fetcher.mockResolvedValueOnce(page(['1'])).mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(page(['2']))
+  await toggle(true)
+  await panel.get('input[type="checkbox"]').setValue(true)
+  await flushPromises()
+  expect(panel.find('summary').exists()).toBe(false)
+  await panel.get('[role="alert"] button').trigger('click')
+  await flushPromises()
+  expect(fetcher.mock.calls[2][0]).toContain('?order=asc&errors_only=true')
+  expect(panel.get('summary').attributes('data-request-id')).toBe('2')
+})
+
+it('restarts an interrupted filter change from the first page when the tab reopens', async () => {
+  fetcher.mockResolvedValueOnce(page([])).mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValueOnce(page(['4']))
+  await toggle(true)
+  await panel.get('input[type="checkbox"]').setValue(true)
+  expect(panel.get('[inert]').text()).toContain('No broker requests recorded')
+  await toggle(false)
+  expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true)
+  await toggle(true)
+  expect(fetcher.mock.calls[2][0]).toContain('?order=asc&errors_only=true')
+  expect(panel.find('[inert]').exists()).toBe(false)
+  expect(panel.get('summary').attributes('data-request-id')).toBe('4')
+})
+
 it('filters on the server and ignores stale responses on filter changes and unmount', async () => {
   let resolveStale!: (value: Response) => void
   const stale = new Promise<Response>(resolve => { resolveStale = resolve })

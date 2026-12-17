@@ -16,11 +16,19 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const items = shallowRef<BrokerRequest[]>([])
   const cursor = ref<string | null>(null)
   const pending = ref(false)
+  const stale = ref(false)
   const error = shallowRef<unknown>(null)
   const updatedAt = ref<string | null>(null)
   const { push } = useToasts()
   const { t } = useI18n()
   let onAppend: ((id: string) => void) | undefined
+
+  function clearResults() {
+    items.value = []
+    cursor.value = null
+    updatedAt.value = null
+    stale.value = false
+  }
 
   function page(signal: AbortSignal, order: Order, position?: string) {
     return get('/api/v1/sessions/{sid}/runs/{rid}/broker-requests', {
@@ -40,12 +48,14 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     try {
       // Manual pages start at the beginning. Once caught up, refresh from the
       // highest ID down so concurrent writes cannot extend the current scan.
-      const live = updatedAt.value !== null && !cursor.value
+      // Retained rows and their cursor belong to the previous filters.
+      const firstPage = stale.value || !updatedAt.value
+      const live = !firstPage && !cursor.value
       const order = live ? Order.desc : Order.asc
       let result = await page(signal, order, append ? cursor.value! : undefined)
       if (signal.aborted) return
       const rows = result.items
-      if (append || !updatedAt.value) {
+      if (append || firstPage) {
         items.value = append ? [...items.value, ...rows] : rows
         cursor.value = result.next_cursor
         if (append && rows[0]) append(rows[0].id)
@@ -66,9 +76,11 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       }
       for (const row of rows) services.value.set(row.service_id, row.service_code ?? row.service_id)
       updatedAt.value = new Date().toISOString()
+      stale.value = false
       error.value = null
     } catch (cause) {
       if (!signal.aborted) {
+        if (stale.value) clearResults()
         error.value = cause
         if (append) push(t('broker.loadFailed'))
       }
@@ -86,15 +98,15 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     void polling.refresh()
   }
   function more(onLoaded: (id: string) => void) {
+    if (stale.value) return
     onAppend = onLoaded
     refresh()
   }
 
   watch([service, uuid, errorsOnly], () => {
-    items.value = []
-    cursor.value = null
+    if (invalid.value) clearResults()
+    else stale.value = updatedAt.value !== null
     error.value = null
-    updatedAt.value = null
     onAppend = undefined
     pending.value = false
     refresh()
@@ -110,6 +122,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       pending.value = false
     }
   })
-  return { service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
+  return { service, uuid, invalid, errorsOnly, services, items, cursor, pending, stale, error,
     updatedAt, disconnected: computed(() => error.value !== null), refresh, more }
 }
