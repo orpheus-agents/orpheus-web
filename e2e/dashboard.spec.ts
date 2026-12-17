@@ -816,6 +816,9 @@ test('changing Errors only replaces broker rows without flashing the loader', as
   await expect(summaries).toHaveCount(8)
   await summaries.first().click()
   await expect(panel.locator('details[open] p')).toBeVisible()
+  const updated = page.getByRole('tablist').locator('..').locator('time')
+  const lastUpdate = await updated.getAttribute('datetime')
+  expect(lastUpdate).toBeTruthy()
   const height = await panel.evaluate(el => el.offsetHeight)
   try {
     await checkbox.check()
@@ -826,7 +829,8 @@ test('changing Errors only replaces broker rows without flashing the loader', as
     const more = panel.locator('[inert] button.button')
     await expect(more).toHaveAttribute('aria-disabled', 'true')
     await expect(more).toHaveCSS('opacity', '1')
-    await expect(page.getByRole('tablist').locator('..').locator('time')).toBeVisible()
+    await expect(updated).toBeVisible()
+    expect(await updated.getAttribute('datetime')).toBe(lastUpdate)
     expect(await panel.evaluate(el => el.offsetHeight)).toBe(height)
     await expect(checkbox).toBeEnabled()
   } finally {
@@ -843,7 +847,7 @@ test('changing Errors only replaces broker rows without flashing the loader', as
   await expect(panel.locator('[inert] summary')).toHaveCount(8)
   await expect(refresh).toBeDisabled()
   await expect(refresh.locator('svg')).toHaveCSS('animation-name', 'none')
-  await expect(page.getByRole('tablist').locator('..').locator('time')).toBeVisible()
+  await expect(updated).toBeVisible()
 })
 
 test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
