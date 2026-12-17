@@ -23,14 +23,21 @@ const tabs = computed(() => {
 const list = useTemplateRef<HTMLElement>('list')
 // Paging can move the selected link. Routine polling at the same position keeps manual scrolling.
 const selectedIndex = computed(() => tabs.value.findIndex(item => item.id === props.selected))
-watch([list, () => props.selected, selectedIndex], () => {
+function revealSelected() {
   const box = list.value
   const tab = box?.querySelector<HTMLElement>('[aria-current="page"]')
   if (!box || !tab || box.scrollWidth <= box.clientWidth) return
   const left = tab.getBoundingClientRect().left - box.getBoundingClientRect().left
   if (left < 0) box.scrollLeft += left
   else if (left + tab.offsetWidth > box.clientWidth) box.scrollLeft += left + tab.offsetWidth - box.clientWidth
-}, { flush: 'post' })
+}
+watch([() => props.selected, selectedIndex], revealSelected, { flush: 'post' })
+watch(list, (box, _, onCleanup) => {
+  if (!box || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(revealSelected)
+  observer.observe(box)
+  onCleanup(() => observer.disconnect())
+})
 </script>
 <template>
   <nav class="min-w-0" :aria-label="t('run.list')">

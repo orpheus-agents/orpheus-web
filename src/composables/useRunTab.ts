@@ -10,7 +10,6 @@ export function useRunTab() {
   const router = useRouter()
   const tab = computed<RunTab>(() => (route.query.tab === 'broker' ? 'broker' : 'dialog'))
   function select(value: RunTab) {
-    if (value === tab.value) return
     void router.replace({ query: { ...route.query, tab: value === 'dialog' ? undefined : value } })
   }
   return { tab, select }

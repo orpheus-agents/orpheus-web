@@ -145,6 +145,8 @@ After the last page, refreshes read from the highest ID down and reverse
 the result for display. This bounds each scan even as new requests arrive.
 Select a known service or enter a service UUID to search beyond the pages already loaded.
 The feed loads when the tab is first opened. While hidden, it keeps its pages and stops polling.
+Before hiding a block or switching tabs, Web measures the rendered rows so offscreen
+blocks retain their height even when service names wrap.
 
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport

@@ -504,7 +504,7 @@ test('run tabs keep their page, the scroll position and the open view while swit
 })
 
 test('a deep link keeps the selected run visible across pages in the narrow strip', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 1100 })
   const items = Array.from({ length: 10 }, (_, index) => run({ id: crypto.randomUUID(), number: 10 - index }))
   const older = items.map(item => ({ ...item, id: crypto.randomUUID() }))
   await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({
@@ -515,7 +515,11 @@ test('a deep link keeps the selected run visible across pages in the narrow stri
   const strip = page.getByRole('navigation', { name: 'Runs' })
   const active = strip.locator('a[aria-current="page"]')
   await expect(active).toBeInViewport({ ratio: 0.99 })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(active).toBeInViewport({ ratio: 0.99 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.reload()
+  await expect(active).toBeInViewport({ ratio: 0.99 })
   await strip.getByRole('button', { name: 'Next page' }).click()
   await expect(strip.locator(`a[href$="/${older[0].id}"]`)).toHaveCount(1)
   await expect(active).toBeInViewport({ ratio: 0.99 })
@@ -726,6 +730,10 @@ test('a live broker feed keeps its place and expanded requests across a burst', 
   // The tabs and the refresh control stay pinned above a long feed.
   await expect(title).toBeInViewport()
   await expect(refresh).toBeInViewport()
+  const bottom = await page.evaluate(() => window.scrollY)
+  await title.click()
+  await title.press('End')
+  expect(await page.evaluate(() => window.scrollY)).toBe(bottom)
   await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await expect(expanded).toHaveText('/tickets/1')
 })
@@ -793,8 +801,9 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
   await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height * 25)
 })
 
-test('a virtualized broker block keeps its space after a visit to Conversation', async ({ page }) => {
-  const items = brokerRows(400)
+test('a virtualized broker block keeps its wrapped height after a visit to Conversation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const items = brokerRows(400).map(item => ({ ...item, service_code: null }))
   await page.route('**/broker-requests?*', route => route.fulfill({
     json: { items: route.request().url().includes('order=desc') ? items.toReversed() : items, next_cursor: null },
   }))
@@ -804,6 +813,7 @@ test('a virtualized broker block keeps its space after a visit to Conversation',
   await block.scrollIntoViewIfNeeded()
   await expect(block.locator('summary')).toHaveCount(25)
   const height = await block.evaluate(el => el.clientHeight)
+  expect(height).toBeGreaterThan(25 * 65)
   await page.getByRole('tab', { name: 'Conversation' }).click()
   await expect(block.locator('summary')).toHaveCount(0)
   await title.click()

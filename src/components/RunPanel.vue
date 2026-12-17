@@ -29,6 +29,7 @@ function revealFocus(event: FocusEvent) {
   })
 }
 function choose(item: RunTab) {
+  if (item === tab.value) return
   // With the header pinned, start the next view at its top instead of mid-way through a shorter list.
   const top = panel.value?.getBoundingClientRect().top ?? 0
   if (top < 0) window.scrollBy({ top })

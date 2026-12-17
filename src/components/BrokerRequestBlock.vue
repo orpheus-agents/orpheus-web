@@ -7,7 +7,7 @@ import { useSettings } from '../composables/useSettings'
 import { formatMilliseconds, formatRequestTime } from '../format'
 import CopyButton from './CopyButton.vue'
 
-const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; keepMounted: boolean }>()
+const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; keepMounted: boolean; active: boolean }>()
 const emit = defineEmits<{ toggleRow: [id: string, isOpen: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
@@ -32,12 +32,12 @@ const render = computed(() => visible.value || props.keepMounted || props.rows.s
 const extraHeight = ref(0)
 let observer: IntersectionObserver | undefined
 
-// Retain space for wrapped summaries. CSS accounts for new rows and
-// the responsive layout.
-watch(render, (mounted) => {
-  if (mounted || !block.value) return
+// Measure before Vue removes the rows or v-show hides the whole tab.
+// The intersection observer alone fires too late for a hidden panel.
+watch(() => props.active && render.value, (shown) => {
+  if (shown || !block.value) return
   const height = block.value.offsetHeight
-  if (!height) return // A hidden Broker tab has no layout. Keep the last measurement.
+  if (!height) return
   const rowHeight = parseFloat(getComputedStyle(block.value).getPropertyValue('--row-height'))
   extraHeight.value = height - block.value.childElementCount * rowHeight
 })

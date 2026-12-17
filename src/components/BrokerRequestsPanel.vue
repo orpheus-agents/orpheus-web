@@ -91,7 +91,7 @@ function toggleRow(id: string, isOpen: boolean) {
       </div>
       <BrokerRequestBlock
         v-for="([key, block], index) in blocks" :key="key" :rows="block" :expanded="expanded"
-        :keep-mounted="keepMounted(index)"
+        :keep-mounted="keepMounted(index)" :active="active"
         @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
       />
       <div v-if="cursor" class="border-t border-line p-4 text-center">
