@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft } from 'lucide-vue-next'
 import { useCatalogs } from '../composables/useCatalogs'
@@ -11,20 +11,16 @@ import CopyButton from '../components/CopyButton.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import SessionInfo from '../components/SessionInfo.vue'
 import RunDetails from '../components/RunDetails.vue'
-import RunsPanel from '../components/RunsPanel.vue'
-import BrokerRequestsPanel from '../components/BrokerRequestsPanel.vue'
-import HistoryPanel from '../components/HistoryPanel.vue'
-import EventsPanel from '../components/EventsPanel.vue'
+import RunTabs from '../components/RunTabs.vue'
+import RunPanel from '../components/RunPanel.vue'
 import PageState from '../components/PageState.vue'
 import RefreshStatus from '../components/RefreshStatus.vue'
 import ErrorDetails from '../components/ErrorDetails.vue'
 import TokenUsageBreakdown from '../components/TokenUsageBreakdown.vue'
 const { t, locale } = useI18n()
 const props = defineProps<{ sid: string; rid?: string }>()
-const sid = toRef(props, 'sid')
-const journal = ref(false)
-const rid = toRef(props, 'rid')
-watch([sid, rid], () => { journal.value = false })
+const sid = computed(() => props.sid.toLowerCase())
+const rid = computed(() => props.rid?.toLowerCase())
 const { data, run, runError, runPending, runStale, sessionPending, selected, error, pending, updatedAt, disconnected, refresh } = useSession(sid, rid)
 const catalogs = useCatalogs(() => data.value ? [data.value.configuration.agent.profile] : [])
 const template = useTemplateReference(() => data.value?.configuration.sandbox.template)
@@ -59,33 +55,19 @@ function refreshAll() {
         <TokenUsageBreakdown :usage="data.usage" compact class="mt-3 max-w-sm" />
       </div>
       <ErrorDetails v-if="data.error" :error="data.error" />
-      <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div class="min-w-0 space-y-5">
-          <div v-if="run" class="space-y-5 transition-opacity" :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined">
-            <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
-              <span class="caps text-muted">{{ rid ? t('session.selectedRun') : t('session.latestRun') }}</span><RouterLink :to="`/sessions/${sid}/runs/${run.id}`" class="font-semibold text-accent-ink">
-                {{
-                  t('run.title', { number: run.number })
-                }}
-              </RouterLink><StatusBadge :value="run.status" /><RouterLink
-                v-if="rid && data.last_run_id && data.last_run_id !== run.id"
-                :to="`/sessions/${sid}`"
-                class="ml-auto flex items-center gap-2 text-accent-ink hover:underline"
-              >
-                <span class="marker bg-accent" aria-hidden="true" />{{ t('session.newerRun') }}
-              </RouterLink>
-            </div>
-            <HistoryPanel :key="run.id" :sid="sid" :rid="run.id" @changed="refresh" />
-            <BrokerRequestsPanel v-if="!runStale" :key="'broker-' + run.id" :sid="sid" :rid="run.id" :finished="run.finished_at !== null" />
-          </div>
-          <PageState v-else :loading="runPending" :error="runError" @retry="refresh" />
-          <details :open="journal" class="panel" @toggle="journal = ($event.target as HTMLDetailsElement).open">
-            <summary class="caps cursor-pointer px-6 py-4 font-semibold">{{ t('events.title') }}</summary>
-            <EventsPanel v-if="journal" :key="sid" :sid="sid" />
-          </details>
+      <!-- Runs come first: they switch the panel. On wide screens they sit to its right, above the run details. -->
+      <div class="grid items-start xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[auto_1fr] xl:gap-x-6">
+        <RunTabs class="xl:col-start-2 xl:row-start-1" :sid="sid" :selected="selected ?? ''" :current="run" :latest="data.last_run_id" />
+        <div
+          class="flex min-w-0 flex-col transition-opacity xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:self-stretch"
+          :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" :inert="runStale"
+        >
+          <RunPanel v-if="run" :key="run.id" class="flex-1 max-xl:border-t-0" :sid="sid" :run="run" :stale="runStale" @changed="refresh" />
+          <PageState v-else class="max-xl:border-t-0" :loading="runPending" :error="runError" @retry="refresh" />
         </div>
-        <aside class="space-y-5">
-          <RunDetails v-if="run" :run="run" class="transition-opacity" :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" /><RunsPanel :sid="sid" :selected="selected ?? ''" /><SessionInfo
+        <aside class="mt-5 min-w-0 space-y-5 xl:col-start-2 xl:row-start-2">
+          <RunDetails v-if="run" :key="run.id" :run="run" class="transition-opacity" :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" :inert="runStale" />
+          <SessionInfo
             :session="data" :profiles="catalogs.profiles.value" :template="template.template.value"
           />
         </aside>

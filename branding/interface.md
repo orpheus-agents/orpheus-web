@@ -38,6 +38,9 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
 ## Layout
 
 - Page gutter 32 px, content up to 1536 px, 8 px rhythm.
+- Keep keyboard focus visible around sticky headers and footers. Test Tab and
+  Shift+Tab at the sticky edge, including when a live status change wraps
+  the header while a control already has focus.
 - Header 56 px: logo 22 px tall, mono navigation, 1 px rule below. The active
   item has a 2 px accent underline. On the right: settings as icon menus
   (language, time zone, theme), then a 1 px divider, the account name in mono
@@ -64,6 +67,8 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
 
 ## Components
 
+- Give a tab panel a tab stop when its first meaningful content is read-only.
+  Tab should reach that content after the active tab and its toolbar.
 - Status: an 8 px square in the state colour before a mono label; `running` is
   SemiBold in `accent-ink`.
 - Console: `term-bg`, radius 10 px, a 30 px title bar with a mono caption

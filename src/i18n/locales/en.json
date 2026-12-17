@@ -249,10 +249,7 @@
     "sandbox": "Sandbox",
     "template": "Template",
     "sandboxId": "Sandbox ID",
-    "workspace": "Workspace",
-    "selectedRun": "Selected run",
-    "latestRun": "Latest run",
-    "newerRun": "A newer run has started — show the latest"
+    "workspace": "Workspace"
   },
   "usage": {
     "input": "Input",
@@ -263,6 +260,8 @@
   "run": {
     "title": "Run #{number}",
     "list": "Runs",
+    "showLatest": "Show latest",
+    "views": "Run views",
     "accepted": "Accepted",
     "started": "Agent started",
     "finished": "Finished",
@@ -296,7 +295,7 @@
   "broker": {
     "byId": "By service UUID",
     "enterId": "Enter a complete service UUID.",
-    "title": "Broker requests",
+    "tab": "Broker",
     "service": "Service",
     "all": "All services",
     "errors": "Errors only",
@@ -318,12 +317,6 @@
       "timeout": "timeout",
       "client_disconnected": "client disconnected"
     }
-  },
-  "events": {
-    "title": "Technical event log",
-    "sequence": "Sequence",
-    "type": "Event",
-    "time": "Time"
   },
   "status": {
     "accepted": "Accepted",

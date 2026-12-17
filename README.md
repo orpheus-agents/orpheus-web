@@ -22,7 +22,9 @@ entry is removed.
 
 Session and run cards show the service codes selected at each level. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
-Expand **Broker requests** to inspect a run’s HTTP calls, filter by service or
+Runs are tabs next to the run panel; the panel switches between the run’s
+**Conversation** and **Broker** requests, both updating live.
+Open **Broker** to inspect a run’s HTTP calls, filter by service or
 errors, and copy request IDs for log lookup. The list starts with the first 50 requests.
 Select **Show more** below the list to load the next page. Once you reach the
 last page, new requests appear automatically at the bottom. Hover over a truncated path
@@ -135,13 +137,16 @@ contract, code and tests, then deploy the tested core/UI pair together.
 
 ## Architecture
 
-An open broker panel keeps polling after the run finishes. In-flight HTTP calls
+The Broker tab keeps polling after the run finishes. In-flight HTTP calls
 can still complete, and concurrent history writes can commit out of ID order.
 Web loads manual pages in ascending ID order. Each refresh rechecks loaded pages
 for missing IDs and keeps the current page boundary until the last page.
 After the last page, refreshes read from the highest ID down and reverse
 the result for display. This bounds each scan even as new requests arrive.
 Select a known service or enter a service UUID to search beyond the pages already loaded.
+The feed loads when the tab is first opened. While hidden, it keeps its pages and stops polling.
+Before hiding a block or switching tabs, Web measures the rendered rows so offscreen
+blocks retain their height even when service names wrap.
 
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport
@@ -172,8 +177,13 @@ Cursor pages also carry an `at` anchor for the window that issued the cursor,
 so pagination and reloading a cursor URL preserve the exact API filters.
 Returning to the first page resumes the rolling window.
 
-Session details show the latest run by default; the run list opens any previous
-run by a stable URL. History starts with a snapshot and continues with SSE after
+Session details show the latest run by default; the run tabs open any previous
+run by a stable URL. The open view is part of the URL (`?tab=broker`), so it survives
+reloads and switching runs. The selected tab uses the same run snapshot as the
+details. During a run switch, the previous content stays in place but its controls
+and broker polling are suspended until the new run loads.
+
+History starts with a snapshot and continues with SSE after
 its `event_cursor`. Each update replaces the row with the same object ID. Web sorts
 messages, tools and compactions by the server’s opaque `sort_key` in the
 snapshot and in SSE. New items appear immediately. An update to an unloaded
@@ -194,8 +204,7 @@ output and its exit code expand on demand. Large message bodies render only when
 expanded. A localized “Context compacted” row shows when Orpheus first recorded
 the compaction. When its native position is unknown, the row follows the
 positioned items in that run and can appear after the final answer.
-The technical journal is separate and loads only when opened. No raw
-Codex payload parsing is performed in the browser.
+No raw Codex payload parsing is performed in the browser.
 
 Markdown is sanitized and raw HTML is disabled. Images in transcripts become links
 instead of making background requests to third-party hosts.

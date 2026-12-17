@@ -5,8 +5,8 @@ import { get } from '../api/client'
 import { PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder as Order, type BrokerRequest } from '../api/generated'
 import { usePolling } from './usePolling'
 
-export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>) {
-  const open = ref(false)
+/** Requests of one run. Polls only while `active`, so a hidden tab keeps its pages without traffic. */
+export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>, active: Ref<boolean>) {
   const service = ref('')
   const uuid = ref('')
   const invalid = computed(() => service.value === 'custom'
@@ -34,7 +34,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   }
 
   const polling = usePolling(async (signal) => {
-    if (!open.value || invalid.value) return
+    if (!active.value || invalid.value) return
     pending.value = true
     const append = onAppend
     try {
@@ -100,9 +100,9 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     refresh()
   }, { flush: 'sync' })
   watch(finished, () => {
-    if (open.value && !onAppend) refresh()
+    if (active.value && !onAppend) refresh()
   })
-  watch(open, (value) => {
+  watch(active, (value) => {
     if (value) refresh()
     else {
       polling.cancel()
@@ -110,6 +110,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       pending.value = false
     }
   })
-  return { open, service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
+  return { service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
     updatedAt, disconnected: computed(() => error.value !== null), refresh, more }
 }

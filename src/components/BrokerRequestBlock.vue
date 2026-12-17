@@ -7,7 +7,7 @@ import { useSettings } from '../composables/useSettings'
 import { formatMilliseconds, formatRequestTime } from '../format'
 import CopyButton from './CopyButton.vue'
 
-const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; keepMounted: boolean }>()
+const props = defineProps<{ rows: BrokerRequest[]; expanded: ReadonlySet<string>; keepMounted: boolean; active: boolean }>()
 const emit = defineEmits<{ toggleRow: [id: string, isOpen: boolean] }>()
 const { t, locale } = useI18n()
 const { timeZone } = useSettings()
@@ -32,12 +32,14 @@ const render = computed(() => visible.value || props.keepMounted || props.rows.s
 const extraHeight = ref(0)
 let observer: IntersectionObserver | undefined
 
-// Retain space for wrapped summaries. CSS accounts for new rows and
-// the responsive layout.
-watch(render, (mounted) => {
-  if (mounted || !block.value) return
+// Measure before Vue removes the rows or v-show hides the whole tab.
+// The intersection observer alone fires too late for a hidden panel.
+watch(() => props.active && render.value, (shown) => {
+  if (shown || !block.value) return
+  const height = block.value.offsetHeight
+  if (!height) return
   const rowHeight = parseFloat(getComputedStyle(block.value).getPropertyValue('--row-height'))
-  extraHeight.value = block.value.offsetHeight - block.value.childElementCount * rowHeight
+  extraHeight.value = height - block.value.childElementCount * rowHeight
 })
 
 onMounted(() => {
@@ -78,7 +80,7 @@ onUnmounted(() => observer?.disconnect())
             </span>
           </span>
         </summary>
-        <div class="space-y-2 bg-surface px-4 py-3 font-mono text-xs">
+        <div class="space-y-2 bg-surface px-5 py-3 font-mono text-xs @2xl:px-6">
           <p class="break-all font-code">{{ row.request_target ?? t('broker.hidden') }}</p>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted">
             <span class="flex min-w-0 items-center gap-2"><span class="break-all">{{ t('broker.id') }} {{ row.id }}</span><CopyButton v-if="expanded.has(row.id)" :value="row.id" /></span>

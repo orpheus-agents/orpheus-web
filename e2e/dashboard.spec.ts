@@ -250,7 +250,7 @@ test('session pagination and links preserve the list filters; history is updated
   await page.getByRole('button', { name: 'Next page' }).click()
   await expect(page).toHaveURL(/cursor=next-page/)
   await page.getByRole('link', { name: '11111111', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Conversation', selected: true })).toBeVisible()
   await expect(page.getByText('All tests pass.', { exact: false })).toBeVisible()
   await expect(page.getByText('npm test', { exact: true })).toBeVisible()
   await page.locator('summary', { hasText: 'Output' }).click()
@@ -260,7 +260,7 @@ test('session pagination and links preserve the list filters; history is updated
   await expect(page).toHaveURL(/cursor=next-page/)
   await expect(page.getByLabel('Namespace', { exact: true })).toHaveValue('engineering')
   await page.goto(`/sessions/${sid}/runs/${rid}`)
-  await expect(page.getByText('Selected run', { exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Runs' }).getByRole('link', { name: /Run #3/ })).toHaveAttribute('aria-current', 'page')
   const runDetails = page.locator('aside section').filter({ has: page.getByRole('heading', { name: 'Run #3' }) })
   await expect(runDetails.getByText('Cached', { exact: true })).toBeVisible()
   await expect(runDetails.getByText('1,800', { exact: true })).toBeVisible()
@@ -465,8 +465,9 @@ test('Russian navigation, dates and page titles survive reload', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru')
 })
 
-test('run selection preserves paginated runs and closes the technical journal', async ({ page }) => {
+test('run tabs keep their page, the scroll position and the open view while switching runs', async ({ page }) => {
   const older = '44444444-4444-4444-8444-444444444444'
+  await page.route(`**/api/v1/sessions/${sid}/runs/${older}`, route => route.fulfill({ json: run({ id: older, number: 1 }) }))
   const lists: string[] = []
   await page.route(`**/api/v1/sessions/${sid}/runs?**`, async (route) => {
     const cursor = new URL(route.request().url()).searchParams.get('cursor')
@@ -474,32 +475,193 @@ test('run selection preserves paginated runs and closes the technical journal', 
     await route.fulfill({ json: { items: [run({ id: cursor ? older : rid, number: cursor ? 1 : 3 })], next_cursor: cursor ? null : 'older' } })
   })
   await page.goto(`/sessions/${sid}`)
-  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Next page' }).click()
-  await expect(page.getByRole('link', { name: /Run #1/ })).toBeVisible()
+  const runs = page.getByRole('navigation', { name: 'Runs' })
+  await expect(runs.getByRole('link', { name: /Run #3/ })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('tab', { name: 'Conversation', selected: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Broker' }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessions/${sid}\\?tab=broker$`))
+  await runs.getByRole('button', { name: 'Next page' }).click()
+  await expect(runs.getByRole('link', { name: /Run #1/ })).toBeVisible()
   await page.evaluate(() => window.scrollTo(0, 240))
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-  const journal = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Technical event log' }) })
-  await journal.locator('summary').click()
-  await expect(journal).toHaveAttribute('open', '')
-  await page.getByRole('link', { name: /Run #1/ }).click()
-  await expect(page).toHaveURL(new RegExp(older))
+  await runs.getByRole('link', { name: /Run #1/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/runs/${older}\\?tab=broker$`))
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'First page' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Run #1/ })).toBeVisible()
-  await expect(journal).not.toHaveAttribute('open', '')
-  await page.getByRole('link', { name: 'A newer run has started — show the latest' }).click()
-  await expect(page).toHaveURL(new RegExp(`/sessions/${sid}$`))
-  await expect(page.getByText('Latest run', { exact: true })).toBeVisible()
+  await expect(runs.getByRole('link', { name: /Run #1/ })).toHaveAttribute('aria-current', 'page')
+  await expect(runs.getByRole('button', { name: 'First page' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Broker', selected: true })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Broker' })).toContainText('No broker requests recorded')
   expect(lists.filter((cursor) => cursor === 'first')).toHaveLength(1)
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Broker', selected: true })).toBeVisible()
+  await expect(runs.getByRole('link', { name: /Run #1/ })).toHaveAttribute('aria-current', 'page')
+  await expect(runs.getByRole('link', { name: 'Show latest' })).toHaveAttribute('href', `/sessions/${sid}?tab=broker`)
+  await page.getByRole('tab', { name: 'Broker' }).press('ArrowLeft')
+  await expect(page.getByRole('tab', { name: 'Conversation', selected: true })).toBeFocused()
+  await expect(page).toHaveURL(new RegExp(`/runs/${older}$`))
+  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toBeVisible()
+  await expect(page.getByRole('tabpanel', { name: 'Broker' })).toBeHidden()
 })
+
+test('the selected run uses the detail status even when refreshing the run list fails', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(`/sessions/${sid}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  const selected = nav.locator('a[aria-current="page"]')
+  await expect(nav.getByRole('link')).toHaveCount(2)
+  await expect(selected).toContainText('Running')
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }))
+  await page.route(`**/api/v1/sessions/${sid}/runs/${rid}`, route => route.fulfill({
+    json: run({ status: RunStatus.completed, finished_at: timestamp }),
+  }))
+  await page.clock.fastForward(5000)
+  await expect(page.getByRole('heading', { name: 'Run #3' }).locator('..')).toContainText('Completed')
+  await expect(selected).toContainText('Completed')
+  await expect(nav.getByRole('link')).toHaveCount(2)
+})
+
+test('a delayed run switch disables the previous broker feed and stops its polls', async ({ page }) => {
+  await page.clock.install()
+  const older = '44444444-4444-4444-8444-444444444444'
+  let release!: () => void
+  const ready = new Promise<void>(resolve => { release = resolve })
+  await page.route(`**/api/v1/sessions/${sid}/runs/${older}`, async route => {
+    await ready
+    await route.fulfill({ json: run({ id: older, number: 2 }) })
+  })
+  let polls = 0
+  await page.route(`**/runs/${rid}/broker-requests?*`, route => {
+    polls++
+    return route.fulfill({ json: { items: brokerRows(1), next_cursor: null } })
+  })
+  await page.goto(`/sessions/${sid}?tab=broker`)
+  const request = page.locator('summary[data-request-id="1"]')
+  await expect(request).toBeVisible()
+  await page.getByRole('link', { name: /Run #2/ }).click()
+  try {
+    await expect(page.locator('[inert] summary[data-request-id="1"]')).toHaveCount(1)
+    await page.clock.fastForward(5000)
+    expect(polls).toBe(1)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('tabpanel', { name: 'Broker' })).toContainText('No broker requests recorded')
+  await expect(request).toHaveCount(0)
+})
+
+test('Tab enters the conversation even when all messages are read-only', async ({ page }) => {
+  const snapshot = history()
+  snapshot.items = snapshot.items.filter(item => item.type !== ToolItemType.tool_call)
+  await page.route('**/history?**', route => route.fulfill({ json: snapshot }))
+  await page.goto(`/sessions/${sid}`)
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel).toContainText('Please check the pagination issue')
+  await page.getByRole('tab', { name: 'Conversation' }).press('Tab')
+  const refresh = page.getByRole('tablist').locator('..').getByRole('button', { name: 'Refresh' })
+  if (await refresh.evaluate(button => button === document.activeElement)) await page.keyboard.press('Tab')
+  await expect(panel).toBeFocused()
+})
+
+test('a mixed-case permalink selects the canonical run even outside the list page', async ({ page }) => {
+  const latest = 'aaaaaaaa-bbbb-4444-8888-abcdef123456'
+  await page.route(`**/api/v1/sessions/${sid}`, route => route.fulfill({ json: session({ last_run_id: latest }) }))
+  await page.route(`**/api/v1/sessions/${sid}/runs/*`, route => route.fulfill({ json: run({ id: latest }) }))
+  await page.goto(`/sessions/${sid}/runs/${latest.toUpperCase()}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', `/sessions/${sid}/runs/${latest}`)
+  await expect(nav.getByRole('link', { name: 'Show latest' })).toHaveCount(0)
+})
+
+test('a deep link keeps its loaded run while the run list is unavailable', async ({ page }) => {
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto(`/sessions/${sid}/runs/${rid}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toBeVisible()
+  await expect(nav.getByRole('alert')).toBeVisible()
+  const active = nav.locator('a[aria-current="page"]')
+  await expect(active).toHaveAttribute('href', `/sessions/${sid}/runs/${rid}`)
+  await nav.getByRole('button', { name: 'Try again' }).click()
+  await expect(nav.getByRole('alert')).toHaveCount(0)
+  await expect(active).toHaveCount(1)
+})
+
+test('a deep link keeps the selected run visible across pages in the narrow strip', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  const items = Array.from({ length: 10 }, (_, index) => run({ id: crypto.randomUUID(), number: 10 - index }))
+  const older = items.map(item => ({ ...item, id: crypto.randomUUID() }))
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({
+    json: new URL(route.request().url()).searchParams.has('cursor')
+      ? { items: older, next_cursor: null } : { items, next_cursor: 'older' },
+  }))
+  await page.goto(`/sessions/${sid}/runs/${items[8].id}`)
+  const strip = page.getByRole('navigation', { name: 'Runs' })
+  const active = strip.locator('a[aria-current="page"]')
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.reload()
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await strip.getByRole('button', { name: 'Next page' }).click()
+  await expect(strip.locator(`a[href$="/${older[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await strip.getByRole('button', { name: 'First page' }).click()
+  await expect(strip.locator(`a[href$="/${items[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  // The first link remains first on both pages. Only explicit paging should undo manual scrolling.
+  await page.goto(`/sessions/${sid}/runs/${items[0].id}`)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await strip.locator('.run-tabs').evaluate(el => { el.scrollLeft = el.scrollWidth })
+  await expect(active).not.toBeInViewport()
+  await strip.getByRole('button', { name: 'Next page' }).click()
+  await expect(strip.locator(`a[href$="/${older[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the selected run tab opens into the run panel on wide and narrow screens in ${theme}`, async ({ page }) => {
+    const raised = theme === 'dark' ? 'rgb(23, 23, 26)' : 'rgb(255, 255, 255)'
+    await page.emulateMedia({ colorScheme: theme })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.goto(`/sessions/${sid}`)
+    const selected = page.getByRole('navigation', { name: 'Runs' }).locator('a[aria-current="page"]')
+    const panel = page.locator('section').filter({ has: page.getByRole('tablist') })
+    await expect(panel.locator('article').first()).toBeVisible()
+    await expect(selected).toHaveCSS('background-color', raised)
+    const bridge = await selected.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return { width: parseFloat(style.width), background: style.backgroundColor,
+        top: el.getBoundingClientRect().top + el.clientTop + parseFloat(style.top) }
+    })
+    expect(bridge.background).toBe(raised)
+    const tab = (await selected.boundingBox())!
+    const box = (await panel.boundingBox())!
+    // To the right of the panel, the tab bridges the column gap and covers the panel's right border.
+    expect(tab.x - bridge.width).toBeCloseTo(box.x + box.width - 1, 0)
+    const header = (await page.getByRole('heading', { name: 'Runs', exact: true }).locator('..').boundingBox())!
+    const toolbar = (await panel.getByRole('tablist').locator('..').boundingBox())!
+    expect(header.y).toBeCloseTo(box.y, 0)
+    expect(bridge.top).toBeCloseTo(tab.y, 0)
+    expect(bridge.top).toBeCloseTo(toolbar.y + toolbar.height - 1, 0)
+    expect(tab.y + tab.height).toBeLessThan(box.y + box.height)
+    await page.screenshot({ path: `test-results/session-tabs-wide-${theme}.png`, animations: 'disabled' })
+    await page.setViewportSize({ width: 390, height: 844 })
+    // Above the panel, the tab has no bottom rule and the panel has no top border, so they join.
+    const narrow = (await selected.boundingBox())!
+    expect(narrow.y + narrow.height).toBeCloseTo((await panel.boundingBox())!.y, 0)
+    await expect(selected).toHaveCSS('border-bottom-color', 'rgba(0, 0, 0, 0)')
+    await expect(panel).toHaveCSS('border-top-width', '0px')
+    await expect(page.getByRole('tab', { name: 'Broker' })).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: `test-results/session-tabs-narrow-${theme}.png`, animations: 'disabled' })
+  })
+}
 
 test('a click anywhere on a session row opens the session', async ({ page }) => {
   await page.goto('/sessions')
   await page.getByText('thread:192', { exact: true }).click()
   await expect(page).toHaveURL(/\/sessions\/55555555/)
-  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Conversation', selected: true })).toBeVisible()
 })
 
 test('empty history stays empty while SSE reconnects', async ({ page }) => {
@@ -578,11 +740,12 @@ for (const locale of ['en', 'ru'] as const) {
           request_target: null, outcome: BrokerRequestOutcome.denied }, row], next_cursor: null } })
       })
       await page.goto(`/sessions/${sid}/runs/${rid}`)
-      const title = page.locator('summary', { hasText: locale === 'ru' ? 'Запросы через брокер' : 'Broker requests' })
+      const name = locale === 'ru' ? 'Брокер' : 'Broker'
+      const title = page.getByRole('tab', { name })
       await expect(title).toBeVisible()
       expect(calls).toBe(0)
       await title.press('Enter')
-      const panel = title.locator('..')
+      const panel = page.getByRole('tabpanel', { name })
       const rows = panel.locator('details')
       await expect(rows.first()).toContainText(locale === 'ru' ? 'отказ брокера' : 'broker denied')
       const summary = rows.last().locator('summary')
@@ -613,6 +776,15 @@ function brokerRows(length: number) {
   }))
 }
 
+/** Opens the Broker view of the run panel; its refresh control sits in the panel header next to the tabs. */
+async function openBroker(page: Page) {
+  const title = page.getByRole('tab', { name: 'Broker' })
+  await title.click()
+  const panel = page.getByRole('tabpanel', { name: 'Broker' })
+  const refresh = page.getByRole('tablist').locator('..').getByRole('button', { name: 'Refresh' })
+  return { title, panel, refresh }
+}
+
 function serveBrokerPages(page: Page, read: () => ReturnType<typeof brokerRows>) {
   return page.route('**/broker-requests?*', route => {
     const items = read()
@@ -631,23 +803,28 @@ test('a live broker feed keeps its place and expanded requests across a burst', 
   let count = 40
   await serveBrokerPages(page, () => items.slice(0, count))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  const panel = title.locator('..')
+  const { title, panel, refresh } = await openBroker(page)
   const first = panel.locator('summary [title="/tickets/1"]')
   await first.click()
   const expanded = panel.locator('details[open] p')
   await expect(expanded).toHaveText('/tickets/1')
   const position = await first.evaluate(el => el.getBoundingClientRect().top)
   count = 1000
-  await panel.getByRole('button', { name: 'Refresh' }).click()
+  await refresh.click()
   await expect.poll(() => panel.evaluate(el => el.scrollHeight)).toBeGreaterThan(40000)
   expect(await first.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(position, 0)
   expect(await panel.locator('details').count()).toBeLessThan(150)
   await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
   await expect(panel.locator('summary [title="/tickets/1000"]')).toBeVisible()
   await expect(panel.locator('summary [title="/tickets/500"]')).toHaveCount(0)
-  await title.scrollIntoViewIfNeeded()
+  // The tabs and the refresh control stay pinned above a long feed.
+  await expect(title).toBeInViewport()
+  await expect(refresh).toBeInViewport()
+  const bottom = await page.evaluate(() => window.scrollY)
+  await title.click()
+  await title.press('End')
+  expect(await page.evaluate(() => window.scrollY)).toBe(bottom)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await expect(expanded).toHaveText('/tickets/1')
 })
 
@@ -659,9 +836,7 @@ test('a late commit preserves keyboard focus on the expanded request', async ({ 
     json: { items: committed ? items.toReversed() : items.filter(row => row.id !== '2'), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  const panel = title.locator('..')
+  const { panel } = await openBroker(page)
   await expect(panel.locator('[title="/tickets/1"]')).toHaveCount(1)
   await panel.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const row = panel.locator('details').filter({ has: page.locator('[title="/tickets/26"]') })
@@ -677,17 +852,20 @@ test('a late commit preserves keyboard focus on the expanded request', async ({ 
 test('Tab follows the focused broker request when the viewport is elsewhere', async ({ page }) => {
   await page.route('**/broker-requests?*', route => route.fulfill({ json: { items: brokerRows(400), next_cursor: null } }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  const panel = title.locator('..')
+  const { panel } = await openBroker(page)
   const summary = (id: number) => panel.locator('summary').filter({ has: page.locator('[title="/tickets/' + id + '"]') })
-  await panel.getByRole('button', { name: 'Refresh' }).focus()
+  await expect(summary(1)).toBeVisible()
+  await panel.getByLabel('Errors only').focus()
   await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
   await expect(summary(400)).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(summary(1)).toBeFocused()
-  await summary(49).focus()
-  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  // A later scroll in the same frame takes priority over deferred focus correction.
+  await summary(49).evaluate(async el => {
+    el.focus()
+    el.closest('[role="tabpanel"]')!.scrollIntoView({ block: 'end' })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  })
   await expect(summary(400)).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(summary(50)).toBeFocused()
@@ -705,9 +883,7 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
     json: { items: committed ? items.toReversed() : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  const panel = title.locator('..')
+  const { panel } = await openBroker(page)
   const block = panel.locator('.request-block').nth(1)
   await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await expect(block.locator('summary')).toHaveCount(1)
@@ -719,14 +895,33 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
   await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height * 25)
 })
 
+test('a virtualized broker block keeps its wrapped height after a visit to Conversation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const items = brokerRows(400).map(item => ({ ...item, service_code: null }))
+  await page.route('**/broker-requests?*', route => route.fulfill({
+    json: { items: route.request().url().includes('order=desc') ? items.toReversed() : items, next_cursor: null },
+  }))
+  await page.goto('/sessions/' + sid)
+  const { title, panel } = await openBroker(page)
+  const block = page.locator('#run-panel-broker .request-block').nth(7)
+  await block.scrollIntoViewIfNeeded()
+  await expect(block.locator('summary')).toHaveCount(25)
+  const height = await block.evaluate(el => el.clientHeight)
+  expect(height).toBeGreaterThan(25 * 65)
+  await page.getByRole('tab', { name: 'Conversation' }).click()
+  await expect(block.locator('summary')).toHaveCount(0)
+  await title.click()
+  await expect(panel).toBeVisible()
+  await expect(block).not.toBeInViewport()
+  await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height)
+})
+
 test('expanded broker targets reflow while offscreen', async ({ page }) => {
   const items = brokerRows(400)
   items.find(row => row.id === '25')!.request_target = '/tickets/?q=' + 'example'.repeat(160)
   await page.route('**/broker-requests?*', route => route.fulfill({ json: { items, next_cursor: null } }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  const panel = title.locator('..')
+  const { title, panel } = await openBroker(page)
   const block = panel.locator('.request-block').nth(1)
   await panel.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await block.locator('summary').first().click()
@@ -747,10 +942,49 @@ async function openPagedBrokerFeed(page: Page) {
   const items = brokerRows(135).map(row => ({ ...row, id: String(1229 + Number(row.id)) }))
   await serveBrokerPages(page, () => items)
   await page.goto('/sessions/' + sid)
-  const title = page.locator('summary', { hasText: 'Broker requests' })
-  await title.click()
-  return title.locator('..')
+  return (await openBroker(page)).panel
 }
+
+for (const width of [1440, 320]) {
+  test(`keyboard navigation keeps requests below the sticky header at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const panel = await openPagedBrokerFeed(page)
+    const header = page.getByRole('tablist').locator('..')
+    const row = panel.locator('summary').nth(6)
+    const previous = panel.locator('summary').nth(5)
+    await row.focus()
+    const height = await header.evaluate(el => el.offsetHeight)
+    await row.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y), height)
+    await page.keyboard.press('Shift+Tab')
+    await expect(previous).toBeFocused()
+    await expect.poll(() => previous.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(height)
+    await page.keyboard.press('Tab')
+    await expect(row).toBeFocused()
+    await expect.poll(() => row.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(height)
+  })
+}
+
+test('a reconnecting header keeps the focused copy button visible when it wraps', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const panel = await openPagedBrokerFeed(page)
+  const header = page.getByRole('tablist').locator('..')
+  const row = panel.locator('details').nth(6)
+  await row.locator('summary').press('Enter')
+  const copy = row.getByRole('button')
+  await expect(copy).toBeVisible()
+  await row.locator('summary').press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
+  await expect(copy).toBeFocused()
+  const height = await header.evaluate(el => el.offsetHeight)
+  await copy.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y - 4), height)
+  await page.route('**/broker-requests?*', route => route.fulfill({ status: 503 }))
+  await expect(header.getByText('Reconnecting…')).toBeVisible({ timeout: 10000 })
+  await expect.poll(() => header.locator('time').evaluate(el => el.parentElement!.offsetWidth)).toBeGreaterThan(1)
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const wrapped = await header.evaluate(el => el.offsetHeight)
+  expect(wrapped).toBeGreaterThan(height)
+  await expect(copy).toBeFocused()
+  await expect.poll(() => copy.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(wrapped)
+})
 
 test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
   await page.clock.install()
