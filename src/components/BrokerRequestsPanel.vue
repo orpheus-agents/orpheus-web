@@ -11,7 +11,7 @@ import PageState from './PageState.vue'
 // `actions` is the header slot of the run panel; the active tab shows its refresh state there.
 const props = defineProps<{ sid: string; rid: string; finished: boolean; active: boolean; actions: HTMLElement | null }>()
 const { t } = useI18n()
-const { service, uuid, invalid, errorsOnly, services, items, cursor, pending, error,
+const { service, uuid, invalid, errorsOnly, services, items, cursor, pending, stale, error,
   updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'), toRef(props, 'active'))
 const root = ref<HTMLElement>()
 
@@ -31,7 +31,10 @@ const blocks = computed(() => {
 const focused = ref<string>()
 const focusedIndex = computed(() => blocks.value.findIndex(([key]) => key === focused.value))
 const expanded = reactive(new Set<string>())
-watch([service, uuid, errorsOnly], () => expanded.clear())
+// Keep expanded rows at their original height until the replacement arrives.
+watch(stale, (retained) => {
+  if (!retained) expanded.clear()
+})
 
 function keepMounted(index: number) {
   // Tab and Shift+Tab can enter from either end of the feed.
@@ -64,9 +67,9 @@ function toggleRow(id: string, isOpen: boolean) {
 }
 </script>
 <template>
-  <div ref="root" class="@container">
-    <Teleport v-if="active && actions && !invalid" :to="actions">
-      <RefreshStatus compact :updated-at="updatedAt" :disconnected="disconnected" :pending="pending" @refresh="refresh" />
+  <div ref="root" class="@container" :aria-busy="(stale && pending) || undefined">
+    <Teleport v-if="active && actions" :to="actions">
+      <RefreshStatus compact :updated-at="updatedAt" :disconnected="disconnected" :pending="pending" :disabled="invalid" @refresh="refresh" />
     </Teleport>
     <div class="flex flex-wrap items-center gap-4 px-5 py-4 sm:px-6">
       <select v-model="service" class="field max-w-full @sm:w-auto" :aria-label="t('broker.service')">
@@ -81,10 +84,10 @@ function toggleRow(id: string, isOpen: boolean) {
       <label class="flex items-center gap-2 text-sm"><input v-model="errorsOnly" type="checkbox">{{ t('broker.errors') }}</label>
     </div>
     <p v-if="invalid" class="px-5 pb-4 text-sm text-muted sm:px-6">{{ t('broker.enterId') }}</p>
-    <PageState v-else-if="!updatedAt" class="border-x-0 border-b-0" :loading="pending" :error="error" @retry="refresh" />
-    <EmptyState v-else-if="!items.length" class="border-t border-line" :title="t('broker.empty')" />
-    <template v-else>
-      <div class="request-grid caps hidden border-t border-line text-[11px] text-muted @2xl:grid" aria-hidden="true">
+    <PageState v-if="!updatedAt && !invalid" class="border-x-0 border-b-0" :loading="pending" :error="error" @retry="refresh" />
+    <div v-if="updatedAt" class="transition-opacity motion-reduce:duration-0" :class="{ 'delay-150 opacity-50': stale }" :inert="stale || undefined">
+      <EmptyState v-if="!items.length" class="border-t border-line" :title="t('broker.empty')" />
+      <div v-else class="request-grid caps hidden border-t border-line text-[11px] text-muted @2xl:grid" aria-hidden="true">
         <span>{{ t('broker.time') }}</span><span>{{ t('broker.service') }}</span>
         <span>{{ t('broker.request') }}</span><span>{{ t('broker.result') }}</span>
         <span class="text-right">{{ t('broker.duration') }}</span>
@@ -95,9 +98,9 @@ function toggleRow(id: string, isOpen: boolean) {
         @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
       />
       <div v-if="cursor" class="border-t border-line p-4 text-center">
-        <button class="button aria-disabled:opacity-50" :aria-disabled="pending" @click="loadMore">{{ t('broker.more') }}</button>
+        <button class="button" :class="{ 'opacity-50': pending && !stale }" :aria-disabled="pending || stale" @click="loadMore">{{ t('broker.more') }}</button>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 <style scoped>
