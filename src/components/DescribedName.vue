@@ -37,7 +37,9 @@ async function show() {
     window.addEventListener('resize', updatePosition)
   }
   await nextTick()
-  updatePosition()
+  // WebKit scrolls an offscreen control into view after dispatching focus.
+  if (document.activeElement === trigger.value) requestAnimationFrame(updatePosition)
+  else updatePosition()
 }
 function updatePosition() {
   if (!visible.value || !tooltip.value || !trigger.value) return

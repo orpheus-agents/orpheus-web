@@ -78,7 +78,7 @@ onUnmounted(() => observer?.disconnect())
             </span>
           </span>
         </summary>
-        <div class="space-y-2 bg-surface px-4 py-3 font-mono text-xs">
+        <div class="space-y-2 bg-surface px-5 py-3 font-mono text-xs @2xl:px-6">
           <p class="break-all font-code">{{ row.request_target ?? t('broker.hidden') }}</p>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted">
             <span class="flex min-w-0 items-center gap-2"><span class="break-all">{{ t('broker.id') }} {{ row.id }}</span><CopyButton v-if="expanded.has(row.id)" :value="row.id" /></span>

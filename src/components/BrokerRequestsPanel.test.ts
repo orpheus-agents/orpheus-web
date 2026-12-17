@@ -16,15 +16,13 @@ function page(ids: string[], next_cursor: string | null = null, method = 'GET') 
   }))
   return Response.json({ items, next_cursor })
 }
-const render = () => mount(BrokerRequestsPanel, {
-  props: { sid, rid, finished: false },
+const render = (actions: HTMLElement | null = null) => mount(BrokerRequestsPanel, {
+  props: { sid, rid, finished: false, active: false, actions },
   global: { plugins: [createTestI18n()], stubs: { CopyButton: true } },
 })
 let panel: ReturnType<typeof render>
-async function toggle(open: boolean) {
-  const details = panel.element as HTMLDetailsElement
-  details.open = open
-  await panel.trigger('toggle')
+async function toggle(active: boolean) {
+  await panel.setProps({ active })
   await flushPromises()
 }
 beforeEach(() => {
@@ -63,6 +61,25 @@ it('automatically appends multiple pages of new requests without collapsing earl
   await toggle(false)
   await vi.advanceTimersByTimeAsync(10000)
   expect(fetcher).toHaveBeenCalledTimes(5)
+})
+
+it('shows its refresh state in the run panel header only while its tab is shown', async () => {
+  panel.unmount()
+  const actions = document.createElement('div')
+  document.body.append(actions)
+  panel = render(actions)
+  fetcher.mockResolvedValue(page(['1']))
+  expect(actions.textContent).toBe('')
+  await toggle(true)
+  expect(actions.textContent).toContain('Updated')
+  expect(actions.querySelector('button[aria-label="Refresh"]')).not.toBeNull()
+  expect(panel.text()).not.toContain('Updated')
+  await panel.get('select').setValue('custom')
+  expect(actions.textContent).toBe('')
+  await panel.get('select').setValue('')
+  await toggle(false)
+  expect(actions.textContent).toBe('')
+  actions.remove()
 })
 
 it('follows a burst across pages after opening an empty feed', async () => {

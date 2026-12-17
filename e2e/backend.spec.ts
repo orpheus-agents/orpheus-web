@@ -89,7 +89,7 @@ test('production nginx, pinned core and browser auth work together', async ({ pa
     expect(/<(?:\w+:)?AuthnStatement[\s>]/.test(samlXML), 'Test IdP must emit AuthnStatement').toBe(true)
     expect(response.status()).toBe(303)
   }
-  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Conversation', selected: true })).toBeVisible()
   await expect(page.getByText('Browser integration fixture', { exact: true })).toBeVisible()
   await expect(page.getByText('Awaiting delivery', { exact: true })).toBeVisible()
   const sessionCard = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Configuration', exact: true }) })
@@ -109,8 +109,9 @@ test('production nginx, pinned core and browser auth work together', async ({ pa
   await page.getByRole('button', { name: 'codex', exact: true }).hover()
   await expect(page.getByRole('tooltip')).toHaveText('Integration sandbox')
   await page.mouse.move(0, 0)
-  await page.locator('summary', { hasText: 'Broker requests' }).click()
+  await page.getByRole('tab', { name: 'Broker' }).click()
   await expect(page.getByText('No broker requests recorded', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Conversation' }).click()
   // No worker is needed: cancelling an accepted run publishes a message delivery update.
   const cancelled = await request.post(`/api/v1/sessions/${sid}/runs/${rid}/cancel`, {
     headers: { Authorization: 'Bearer integration-only-key' },
