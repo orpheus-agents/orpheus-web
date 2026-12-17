@@ -10,6 +10,7 @@ defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 const { tab, select } = useRunTab()
 const panel = useTemplateRef<HTMLElement>('panel')
+const header = useTemplateRef<HTMLElement>('header')
 const actions = useTemplateRef<HTMLElement>('actions')
 // The conversation streams from the start. The broker feed mounts on its first visit and then keeps
 // its pages and expanded rows while hidden, polling only while it is shown.
@@ -17,6 +18,16 @@ const brokerMounted = ref(tab.value === 'broker')
 watch(tab, (value) => { if (value === 'broker') brokerMounted.value = true })
 const label = (item: RunTab) => (item === 'dialog' ? t('history.title') : t('broker.tab'))
 
+function revealFocus(event: FocusEvent) {
+  const target = event.target
+  if (!(target instanceof HTMLElement) || header.value?.contains(target)) return
+  // Measure after native focus scrolling. The sticky header can wrap on narrow screens.
+  requestAnimationFrame(() => {
+    if (!header.value || !target.matches(':focus-visible')) return
+    const gap = target.getBoundingClientRect().top - header.value.getBoundingClientRect().bottom
+    if (gap < 4) window.scrollBy({ top: gap - 4 })
+  })
+}
 function choose(item: RunTab) {
   // With the header pinned, start the next view at its top instead of mid-way through a shorter list.
   const top = panel.value?.getBoundingClientRect().top ?? 0
@@ -34,8 +45,8 @@ function move(event: KeyboardEvent) {
 }
 </script>
 <template>
-  <section ref="panel" class="panel min-w-0">
-    <div class="sticky top-0 z-10 flex flex-wrap-reverse items-stretch gap-x-6 border-b border-line bg-surface-raised px-5 sm:px-6">
+  <section ref="panel" class="panel min-w-0" @focusin="revealFocus">
+    <div ref="header" class="sticky top-0 z-10 flex flex-wrap-reverse items-stretch gap-x-6 border-b border-line bg-surface-raised px-5 sm:px-6">
       <div role="tablist" class="-mb-px flex gap-6" :aria-label="t('run.views')" @keydown="move">
         <button
           v-for="item in RUN_TABS" :id="`run-tab-${item}`" :key="item" type="button" role="tab"

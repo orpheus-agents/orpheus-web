@@ -21,8 +21,9 @@ const tabs = computed(() => {
     ? [current, ...page] : page
 })
 const list = useTemplateRef<HTMLElement>('list')
-// Only scroll the narrow strip on selection, never the page or a reader browsing the tabs.
-watch([list, () => props.selected], () => {
+// Paging can move the selected link. Routine polling at the same position keeps manual scrolling.
+const selectedIndex = computed(() => tabs.value.findIndex(item => item.id === props.selected))
+watch([list, () => props.selected, selectedIndex], () => {
   const box = list.value
   const tab = box?.querySelector<HTMLElement>('[aria-current="page"]')
   if (!box || !tab || box.scrollWidth <= box.clientWidth) return

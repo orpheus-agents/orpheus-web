@@ -36,8 +36,10 @@ let observer: IntersectionObserver | undefined
 // the responsive layout.
 watch(render, (mounted) => {
   if (mounted || !block.value) return
+  const height = block.value.offsetHeight
+  if (!height) return // A hidden Broker tab has no layout. Keep the last measurement.
   const rowHeight = parseFloat(getComputedStyle(block.value).getPropertyValue('--row-height'))
-  extraHeight.value = block.value.offsetHeight - block.value.childElementCount * rowHeight
+  extraHeight.value = height - block.value.childElementCount * rowHeight
 })
 
 onMounted(() => {

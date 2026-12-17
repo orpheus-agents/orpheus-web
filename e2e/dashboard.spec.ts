@@ -503,14 +503,25 @@ test('run tabs keep their page, the scroll position and the open view while swit
   await expect(page.getByRole('tabpanel', { name: 'Broker' })).toBeHidden()
 })
 
-test('a deep link reveals the selected run in the narrow strip without widening the page', async ({ page }) => {
+test('a deep link keeps the selected run visible across pages in the narrow strip', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
   const items = Array.from({ length: 10 }, (_, index) => run({ id: crypto.randomUUID(), number: 10 - index }))
-  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ json: { items, next_cursor: null } }))
+  const older = items.map(item => ({ ...item, id: crypto.randomUUID() }))
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({
+    json: new URL(route.request().url()).searchParams.has('cursor')
+      ? { items: older, next_cursor: null } : { items, next_cursor: 'older' },
+  }))
   await page.goto(`/sessions/${sid}/runs/${items[8].id}`)
-  const active = page.getByRole('navigation', { name: 'Runs' }).locator('a[aria-current="page"]')
+  const strip = page.getByRole('navigation', { name: 'Runs' })
+  const active = strip.locator('a[aria-current="page"]')
   await expect(active).toBeInViewport({ ratio: 0.99 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await strip.getByRole('button', { name: 'Next page' }).click()
+  await expect(strip.locator(`a[href$="/${older[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await strip.getByRole('button', { name: 'First page' }).click()
+  await expect(strip.locator(`a[href$="/${items[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
 })
 
 for (const theme of ['light', 'dark'] as const) {
@@ -782,6 +793,25 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
   await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height * 25)
 })
 
+test('a virtualized broker block keeps its space after a visit to Conversation', async ({ page }) => {
+  const items = brokerRows(400)
+  await page.route('**/broker-requests?*', route => route.fulfill({
+    json: { items: route.request().url().includes('order=desc') ? items.toReversed() : items, next_cursor: null },
+  }))
+  await page.goto('/sessions/' + sid)
+  const { title, panel } = await openBroker(page)
+  const block = page.locator('#run-panel-broker .request-block').nth(7)
+  await block.scrollIntoViewIfNeeded()
+  await expect(block.locator('summary')).toHaveCount(25)
+  const height = await block.evaluate(el => el.clientHeight)
+  await page.getByRole('tab', { name: 'Conversation' }).click()
+  await expect(block.locator('summary')).toHaveCount(0)
+  await title.click()
+  await expect(panel).toBeVisible()
+  await expect(block).not.toBeInViewport()
+  await expect.poll(() => block.evaluate(el => el.clientHeight)).toBe(height)
+})
+
 test('expanded broker targets reflow while offscreen', async ({ page }) => {
   const items = brokerRows(400)
   items.find(row => row.id === '25')!.request_target = '/tickets/?q=' + 'example'.repeat(160)
@@ -809,6 +839,25 @@ async function openPagedBrokerFeed(page: Page) {
   await serveBrokerPages(page, () => items)
   await page.goto('/sessions/' + sid)
   return (await openBroker(page)).panel
+}
+
+for (const width of [1440, 320]) {
+  test(`keyboard navigation keeps requests below the sticky header at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    const panel = await openPagedBrokerFeed(page)
+    const header = page.getByRole('tablist').locator('..')
+    const row = panel.locator('summary').nth(6)
+    const previous = panel.locator('summary').nth(5)
+    await row.focus()
+    const height = await header.evaluate(el => el.offsetHeight)
+    await row.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y), height)
+    await page.keyboard.press('Shift+Tab')
+    await expect(previous).toBeFocused()
+    await expect.poll(() => previous.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(height)
+    await page.keyboard.press('Tab')
+    await expect(row).toBeFocused()
+    await expect.poll(() => row.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(height)
+  })
 }
 
 test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
