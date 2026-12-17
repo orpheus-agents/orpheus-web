@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { get } from '../api/client'
-import type { BrokerRequest } from '../api/generated'
+import { PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder as Order, type BrokerRequest } from '../api/generated'
 import { usePolling } from './usePolling'
 
 export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>) {
@@ -16,40 +16,44 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const pending = ref(false)
   const error = shallowRef<unknown>(null)
   const updatedAt = ref<string | null>(null)
-  let older = false
+  let loadingMore = false
 
-  function page(signal: AbortSignal, before?: string) {
+  function page(signal: AbortSignal, after?: string) {
     return get('/api/v1/sessions/{sid}/runs/{rid}/broker-requests', {
       path: { sid, rid }, signal,
-      query: { cursor: before, service_id: service.value === 'custom' ? uuid.value : service.value || undefined, errors_only: errorsOnly.value },
+      query: {
+        order: Order.asc, cursor: after,
+        service_id: service.value === 'custom' ? uuid.value : service.value || undefined,
+        errors_only: errorsOnly.value,
+      },
     })
   }
 
   const polling = usePolling(async (signal) => {
     if (!open.value || invalid.value) return
     pending.value = true
-    const loadOlder = older
+    const append = loadingMore
     try {
-      const oldest = items.value[0]
-      let result = await page(signal, loadOlder ? cursor.value! : undefined)
+      const last = items.value.at(-1)
+      let result = await page(signal, append ? cursor.value! : undefined)
       if (signal.aborted) return
-      const rows = [...result.items]
-      // IDs are allocated before commit. Recheck the visible range, including
-      // gaps below the newest ID, without advancing the older-page cursor.
-      if (!loadOlder && oldest) {
-        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === oldest.id))) {
+      const rows = result.items
+      if (append || !updatedAt.value) {
+        items.value = append ? [...items.value, ...rows] : rows
+        cursor.value = result.next_cursor
+      } else {
+        // IDs can commit late. Recheck through the last loaded ID while paging,
+        // then follow new requests automatically once the reader catches up.
+        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === last?.id))) {
           result = await page(signal, result.next_cursor)
           if (signal.aborted) return
           rows.push(...result.items)
         }
-        const boundary = rows.findIndex(row => row.id === oldest.id)
-        if (cursor.value && boundary >= 0) rows.length = boundary + 1
-        // Pages arrive newest first. Replace the whole loaded range so late
-        // commits land in order and Vue can reuse expanded rows by ID.
-        items.value = rows.reverse()
-      } else {
-        items.value = [...rows.reverse(), ...items.value]
-        cursor.value = result.next_cursor
+        if (cursor.value) {
+          const boundary = rows.findIndex(row => row.id === last?.id)
+          if (boundary >= 0) rows.length = boundary + 1
+        }
+        items.value = rows
       }
       for (const row of rows) services.value.set(row.service_id, row.service_code ?? row.service_id)
       updatedAt.value = new Date().toISOString()
@@ -60,7 +64,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     } finally {
       if (!signal.aborted) {
         pending.value = false
-        older = false
+        loadingMore = false
       }
     }
   }, 5000)
@@ -70,7 +74,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     void polling.refresh()
   }
   function more() {
-    older = true
+    loadingMore = true
     refresh()
   }
 
@@ -79,12 +83,12 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     cursor.value = null
     error.value = null
     updatedAt.value = null
-    older = false
+    loadingMore = false
     pending.value = false
     refresh()
   }, { flush: 'sync' })
   watch(finished, () => {
-    if (open.value && !older) refresh()
+    if (open.value && !loadingMore) refresh()
   })
   watch(open, (value) => {
     if (value) refresh()

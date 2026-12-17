@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/orpheus-agents/orpheus",
   "path": "api/openapi.yaml",
-  "ref": "v0.22.0",
-  "commit": "46729a992c2281408df27093e69c384ae6df12b0",
-  "sha256": "f33c7c0d09d5e4fb28938107b05f97aceaf2fe7d562ffba722098127628104ba"
+  "ref": "v0.23.0",
+  "commit": "48da5d0cf5e8ca3d9e854684f1cc94e019823aec",
+  "sha256": "d70731215d38e9420889a57e066e7e956ae9f73838063bb0f5351a9f4bb772f6"
 }

@@ -38,12 +38,14 @@ afterEach(() => {
 
 it('automatically appends multiple pages of new requests without collapsing earlier rows', async () => {
   expect(fetcher).not.toHaveBeenCalled()
-  fetcher.mockResolvedValueOnce(page(['3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
-    .mockResolvedValueOnce(page(['6', '5'], 'between')).mockResolvedValueOnce(page(['4', '3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
+  fetcher.mockResolvedValueOnce(page(['1'], 'next')).mockResolvedValueOnce(page(['2', '3']))
+    .mockResolvedValueOnce(page(['1', '2'], 'between')).mockResolvedValueOnce(page(['3', '4'], 'more')).mockResolvedValueOnce(page(['5', '6']))
   await toggle(true)
+  expect(fetcher.mock.calls[0][0]).toContain('order=asc')
+  expect(panel.findAll('details.group')).toHaveLength(1)
   await panel.get('button.button').trigger('click')
   await flushPromises()
-  expect(fetcher.mock.calls[1][0]).toContain('cursor=old')
+  expect(fetcher.mock.calls[1][0]).toContain('cursor=next')
   const first = panel.get('details.group')
   expect(first.text()).toContain('/tickets/1')
   first.element.setAttribute('open', '')
@@ -59,16 +61,24 @@ it('automatically appends multiple pages of new requests without collapsing earl
   expect(fetcher).toHaveBeenCalledTimes(5)
 })
 
+it('follows a burst across pages after opening an empty feed', async () => {
+  fetcher.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page(['1'], 'next')).mockResolvedValueOnce(page(['2']))
+  await toggle(true)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(panel.findAll('details.group')).toHaveLength(2)
+  expect(panel.find('button.button').exists()).toBe(false)
+})
+
 it('filters on the server and ignores stale responses on filter changes and unmount', async () => {
   let resolveStale!: (value: Response) => void
   const stale = new Promise<Response>(resolve => { resolveStale = resolve })
-  fetcher.mockResolvedValueOnce(page(['9'], 'older')).mockReturnValueOnce(stale).mockResolvedValueOnce(page([]))
+  fetcher.mockResolvedValueOnce(page(['9'], 'nextPage')).mockReturnValueOnce(stale).mockResolvedValueOnce(page([]))
   await toggle(true)
   await panel.get('select').setValue(sid)
   await panel.get('input').setValue(true)
   await flushPromises()
   expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true)
-  expect(fetcher.mock.calls[2][0]).toBe(`/api/v1/sessions/${sid}/runs/${rid}/broker-requests?service_id=${sid}&errors_only=true`)
+  expect(fetcher.mock.calls[2][0]).toBe(`/api/v1/sessions/${sid}/runs/${rid}/broker-requests?order=asc&service_id=${sid}&errors_only=true`)
   resolveStale(page(['10']))
   await flushPromises()
   expect(panel.text()).toContain('No broker requests recorded')
@@ -95,16 +105,16 @@ it('distinguishes failure from empty and refreshes after the last history write'
   expect(panel.text()).toContain('403 · service')
 })
 
-it('reconciles delayed commits below the newest ID without losing an older page at completion', async () => {
+it('reconciles delayed commits below the newest ID without losing the next page at completion', async () => {
   let complete!: (value: Response) => void
-  const older = new Promise<Response>(resolve => { complete = resolve })
-  fetcher.mockResolvedValueOnce(page(['5', '3'], 'old')).mockReturnValueOnce(older)
-    .mockResolvedValueOnce(page(['5', '4', '3'], 'old')).mockResolvedValueOnce(page(['2', '1']))
+  const nextPage = new Promise<Response>(resolve => { complete = resolve })
+  fetcher.mockResolvedValueOnce(page(['1', '3'], 'next')).mockReturnValueOnce(nextPage)
+    .mockResolvedValueOnce(page(['1', '2', '3'], 'next')).mockResolvedValueOnce(page(['4', '5']))
   await toggle(true)
   await panel.get('button.button').trigger('click')
   await panel.setProps({ finished: true })
   expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(false)
-  complete(page(['2', '1']))
+  complete(page(['4', '5']))
   await flushPromises()
   expect(panel.findAll('details.group')).toHaveLength(4)
   await vi.advanceTimersByTimeAsync(5000)
@@ -112,7 +122,7 @@ it('reconciles delayed commits below the newest ID without losing an older page 
 })
 
 it('accepts a service UUID outside the loaded pages', async () => {
-  fetcher.mockResolvedValueOnce(page(['5'], 'older')).mockResolvedValueOnce(page([]))
+  fetcher.mockResolvedValueOnce(page(['5'], 'nextPage')).mockResolvedValueOnce(page([]))
   await toggle(true)
   await panel.get('select').setValue('custom')
   await panel.get('input[type="checkbox"]').setValue(true)
@@ -122,16 +132,16 @@ it('accepts a service UUID outside the loaded pages', async () => {
   expect(fetcher.mock.calls[1][0]).toContain(`service_id=${rid}&errors_only=true`)
 })
 
-it('keeps the previous-page cursor when the newest page shifts', async () => {
-  fetcher.mockResolvedValueOnce(page(['4', '3'], 'old'))
-    .mockResolvedValueOnce(page(['5', '4'], 'shifted')).mockResolvedValueOnce(page(['3', '2'], 'older'))
-    .mockResolvedValueOnce(page(['2', '1']))
+it('fills gaps without loading unseen pages until the reader asks for more', async () => {
+  fetcher.mockResolvedValueOnce(page(['1', '3'], 'next'))
+    .mockResolvedValueOnce(page(['1', '2'], 'shifted')).mockResolvedValueOnce(page(['3', '4'], 'later'))
+    .mockResolvedValueOnce(page(['4', '5']))
   await toggle(true)
   await vi.advanceTimersByTimeAsync(5000)
-  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual(['/tickets/3', '/tickets/4', '/tickets/5'])
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual(['/tickets/1', '/tickets/2', '/tickets/3'])
   await panel.get('button.button').trigger('click')
   await flushPromises()
-  expect(fetcher.mock.calls[3][0]).toContain('cursor=old')
+  expect(fetcher.mock.calls[3][0]).toContain('cursor=next')
   expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual([1, 2, 3, 4, 5].map(id => '/tickets/' + id))
 })
 

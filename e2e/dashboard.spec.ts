@@ -574,8 +574,8 @@ for (const locale of ['en', 'ru'] as const) {
         calls++
         const row = { id: '9223372036854775807', service_id: sid, service_code: 'redmine', started_at: timestamp, duration_ms: 184,
           method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: target }
-        return route.fulfill({ json: { items: [row, { ...row, id: '916', service_id: rid, service_code: null,
-          request_target: null, outcome: BrokerRequestOutcome.denied }], next_cursor: null } })
+        return route.fulfill({ json: { items: [{ ...row, id: '916', service_id: rid, service_code: null,
+          request_target: null, outcome: BrokerRequestOutcome.denied }, row], next_cursor: null } })
       })
       await page.goto(`/sessions/${sid}/runs/${rid}`)
       const title = page.locator('summary', { hasText: locale === 'ru' ? 'Запросы через брокер' : 'Broker requests' })
@@ -610,15 +610,16 @@ function brokerRows(length: number) {
   return Array.from({ length }, (_, i) => ({
     id: String(i + 1), service_id: sid, service_code: 'helpdesk', started_at: timestamp, duration_ms: 10,
     method: 'GET', phase: 'agent', http_status: 200, outcome: BrokerRequestOutcome.upstream, request_target: '/tickets/' + (i + 1),
-  })).reverse()
+  }))
 }
 
 test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
   const items = brokerRows(1000)
   let count = 40
   await page.route('**/broker-requests?*', route => {
-    const end = Number(new URL(route.request().url()).searchParams.get('cursor') ?? count)
-    return route.fulfill({ json: { items: items.slice(1000 - end, 1050 - end), next_cursor: end > 50 ? String(end - 50) : null } })
+    const start = Number(new URL(route.request().url()).searchParams.get('cursor') ?? 0)
+    const end = Math.min(start + 50, count)
+    return route.fulfill({ json: { items: items.slice(start, end), next_cursor: end < count ? String(end) : null } })
   })
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -731,4 +732,41 @@ test('expanded broker targets reflow while offscreen', async ({ page }) => {
   expect(wide).toBeLessThan(narrow)
   await block.scrollIntoViewIfNeeded()
   expect(await block.evaluate(el => el.clientHeight)).toBe(wide)
+})
+
+test('scrolling up from the end of the broker feed crosses unmounted blocks', async ({ page }) => {
+  await page.setViewportSize({ width: 1495, height: 820 })
+  const items = brokerRows(135).map(row => ({ ...row, id: String(1229 + Number(row.id)) }))
+  await page.route('**/broker-requests?*', route => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.get('order')).toBe('asc')
+    const start = Number(query.get('cursor') ?? 0)
+    return route.fulfill({ json: {
+      items: items.slice(start, start + 50),
+      next_cursor: start + 50 < items.length ? String(start + 50) : null,
+    } })
+  })
+  await page.goto('/sessions/' + sid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  const panel = title.locator('..')
+  const more = panel.getByRole('button', { name: 'Show more' })
+  await expect(panel.locator('summary [title]').first()).toHaveAttribute('title', '/tickets/1')
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/50')
+  await expect(panel.locator('.request-block + div').getByRole('button', { name: 'Show more' })).toBeVisible()
+  await more.click()
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/100')
+  await more.click()
+  await expect(more).toHaveCount(0)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  const last = panel.locator('[title="/tickets/135"]')
+  await expect(last).toBeInViewport()
+  await expect(panel.locator('[title="/tickets/30"]')).toHaveCount(0)
+  await page.mouse.move(700, 390)
+  const bottom = await page.evaluate(() => window.scrollY)
+  for (let step = 1; step <= 9; step++) {
+    await page.mouse.wheel(0, -510)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(bottom - step * 500)
+  }
+  await expect(panel.locator('[title="/tickets/30"]')).toBeVisible()
 })

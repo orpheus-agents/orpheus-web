@@ -69,9 +69,6 @@ function toggleRow(id: string, isOpen: boolean) {
       <PageState v-else-if="!updatedAt" :loading="pending" :error="error" @retry="refresh" />
       <EmptyState v-else-if="!items.length" :title="t('broker.empty')" />
       <template v-else>
-        <div v-if="cursor" class="border-t border-line p-4 text-center">
-          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
-        </div>
         <div class="request-grid caps hidden text-[11px] text-muted @2xl:grid" aria-hidden="true">
           <span>{{ t('broker.time') }}</span><span>{{ t('broker.service') }}</span>
           <span>{{ t('broker.request') }}</span><span>{{ t('broker.result') }}</span>
@@ -82,6 +79,9 @@ function toggleRow(id: string, isOpen: boolean) {
           :keep-mounted="keepMounted(index)"
           @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
         />
+        <div v-if="cursor" class="border-t border-line p-4 text-center">
+          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
+        </div>
       </template>
     </div>
   </details>

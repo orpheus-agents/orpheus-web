@@ -52,7 +52,7 @@ onUnmounted(() => observer?.disconnect())
 </script>
 
 <template>
-  <div ref="block" class="request-block">
+  <div ref="block" class="request-block" :style="{ '--extra': (render ? 0 : extraHeight) + 'px', '--rows': rows.length }">
     <template v-if="render">
       <details
         v-for="row in rows" :key="row.id" v-memo="[row.id, row.service_code, locale, timeZone, expanded.has(row.id)]"
@@ -88,13 +88,16 @@ onUnmounted(() => observer?.disconnect())
         </div>
       </details>
     </template>
-    <div v-else class="spacer" :style="{ '--extra': extraHeight + 'px', '--rows': rows.length }" />
   </div>
 </template>
 
 <style scoped>
-.request-block { --row-height: 65px; }
-.spacer { height: calc(var(--rows) * var(--row-height) + var(--extra)); }
+/* Reserve space on the persistent element. Replacing a spacer with rows
+   makes WebKit adjust the scroll position by a whole block. */
+.request-block {
+  --row-height: 65px;
+  min-height: calc(var(--rows) * var(--row-height) + var(--extra));
+}
 @container (min-width: 42rem) {
   .request-block { --row-height: 41px; }
 }
