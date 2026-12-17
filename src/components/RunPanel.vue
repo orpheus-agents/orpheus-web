@@ -18,16 +18,30 @@ const brokerMounted = ref(tab.value === 'broker')
 watch(tab, (value) => { if (value === 'broker') brokerMounted.value = true })
 const label = (item: RunTab) => (item === 'dialog' ? t('history.title') : t('broker.tab'))
 
-function revealFocus(event: FocusEvent) {
-  const target = event.target
-  if (!(target instanceof HTMLElement) || header.value?.contains(target)) return
-  // Measure after native focus scrolling. The sticky header can wrap on narrow screens.
-  requestAnimationFrame(() => {
-    if (!header.value || !target.matches(':focus-visible')) return
-    const gap = target.getBoundingClientRect().top - header.value.getBoundingClientRect().bottom
-    if (gap < 4) window.scrollBy({ top: gap - 4 })
-  })
+function revealFocus(previousHeight = 0) {
+  const target = document.activeElement
+  if (!header.value || !target?.matches(':focus-visible') || !panel.value?.contains(target) || header.value.contains(target)) return
+  const rect = target.getBoundingClientRect()
+  const edge = header.value.getBoundingClientRect()
+  // Don't pull readers back to a control they already scrolled past.
+  if (previousHeight && rect.bottom <= edge.top + previousHeight) return
+  const gap = rect.top - edge.bottom
+  if (gap < 4) window.scrollBy({ top: gap - 4 })
 }
+function onFocus() {
+  requestAnimationFrame(() => revealFocus())
+}
+watch(header, (element, _, onCleanup) => {
+  if (!element || typeof ResizeObserver === 'undefined') return
+  let height = element.offsetHeight
+  const observer = new ResizeObserver(() => {
+    const next = element.offsetHeight
+    if (next > height) revealFocus(height)
+    height = next
+  })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+})
 function choose(item: RunTab) {
   if (item === tab.value) return
   // With the header pinned, start the next view at its top instead of mid-way through a shorter list.
@@ -46,7 +60,7 @@ function move(event: KeyboardEvent) {
 }
 </script>
 <template>
-  <section ref="panel" class="panel min-w-0" @focusin="revealFocus">
+  <section ref="panel" class="panel min-w-0" @focusin="onFocus">
     <div ref="header" class="sticky top-0 z-10 flex flex-wrap-reverse items-stretch gap-x-6 border-b border-line bg-surface-raised px-5 sm:px-6">
       <div role="tablist" class="-mb-px flex gap-6" :aria-label="t('run.views')" @keydown="move">
         <button

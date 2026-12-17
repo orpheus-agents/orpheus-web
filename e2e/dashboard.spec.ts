@@ -503,6 +503,19 @@ test('run tabs keep their page, the scroll position and the open view while swit
   await expect(page.getByRole('tabpanel', { name: 'Broker' })).toBeHidden()
 })
 
+test('a deep link keeps its loaded run while the run list is unavailable', async ({ page }) => {
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto(`/sessions/${sid}/runs/${rid}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  await expect(page.getByRole('tabpanel', { name: 'Conversation' })).toBeVisible()
+  await expect(nav.getByRole('alert')).toBeVisible()
+  const active = nav.locator('a[aria-current="page"]')
+  await expect(active).toHaveAttribute('href', `/sessions/${sid}/runs/${rid}`)
+  await nav.getByRole('button', { name: 'Try again' }).click()
+  await expect(nav.getByRole('alert')).toHaveCount(0)
+  await expect(active).toHaveCount(1)
+})
+
 test('a deep link keeps the selected run visible across pages in the narrow strip', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1100 })
   const items = Array.from({ length: 10 }, (_, index) => run({ id: crypto.randomUUID(), number: 10 - index }))
@@ -869,6 +882,28 @@ for (const width of [1440, 320]) {
     await expect.poll(() => row.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(height)
   })
 }
+
+test('a reconnecting header keeps the focused copy button visible when it wraps', async ({ page }) => {
+  await page.clock.install()
+  await page.setViewportSize({ width: 390, height: 800 })
+  const panel = await openPagedBrokerFeed(page)
+  const header = page.getByRole('tablist').locator('..')
+  const row = panel.locator('details').nth(6)
+  await row.locator('summary').press('Enter')
+  const copy = row.getByRole('button')
+  await expect(copy).toBeVisible()
+  await copy.focus()
+  await expect(copy).toBeFocused()
+  const height = await header.evaluate(el => el.offsetHeight)
+  await copy.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y - 4), height)
+  await page.route('**/broker-requests?*', route => route.fulfill({ status: 503 }))
+  await page.clock.fastForward(5000)
+  await expect(header.getByText('Reconnecting…')).toBeVisible()
+  const wrapped = await header.evaluate(el => el.offsetHeight)
+  expect(wrapped).toBeGreaterThan(height)
+  await expect(copy).toBeFocused()
+  await expect.poll(() => copy.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(wrapped)
+})
 
 test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
   await page.clock.install()

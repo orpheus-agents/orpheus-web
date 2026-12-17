@@ -39,7 +39,8 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
 
 - Page gutter 32 px, content up to 1536 px, 8 px rhythm.
 - Keep keyboard focus visible around sticky headers and footers. Test Tab and
-  Shift+Tab at the sticky edge, including widths where controls wrap.
+  Shift+Tab at the sticky edge, including when a live status change wraps
+  the header while a control already has focus.
 - Header 56 px: logo 22 px tall, mono navigation, 1 px rule below. The active
   item has a 2 px accent underline. On the right: settings as icon menus
   (language, time zone, theme), then a 1 px divider, the account name in mono

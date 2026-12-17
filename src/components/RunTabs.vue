@@ -57,7 +57,7 @@ watch(list, (box, _, onCleanup) => {
         </button>
       </div>
     </div>
-    <div v-if="data" ref="list" class="run-tabs">
+    <div v-if="tabs.length" ref="list" class="run-tabs">
       <RouterLink
         v-for="run in tabs" :key="run.id" :to="{ path: `/sessions/${sid}/runs/${run.id}`, query: route.query }"
         class="run-tab" :class="{ selected: run.id === selected }" :aria-current="run.id === selected ? 'page' : undefined"
@@ -65,11 +65,11 @@ watch(list, (box, _, onCleanup) => {
         <span class="min-w-0 text-xs"><span class="block font-mono font-semibold">{{ t('run.title', { number: run.number }) }}</span><RelativeTime class="mt-1 hidden text-muted xl:block" :timestamp="run.created_at" /></span><StatusBadge :value="run.status" />
       </RouterLink>
     </div>
-    <PageState v-else-if="error" :loading="false" :error="error" @retry="refresh" />
     <!-- One tab-sized placeholder keeps the run details from moving up and down on the first load. -->
-    <div v-else class="run-tabs" :aria-label="t('common.loading')">
+    <div v-else-if="!data && !error" class="run-tabs" :aria-label="t('common.loading')">
       <span class="run-tab selected"><SkeletonBlock width="5rem" height="0.75rem" /><SkeletonBlock width="7rem" height="0.75rem" /></span>
     </div>
+    <PageState v-if="!data && error" :loading="false" :error="error" @retry="refresh" />
   </nav>
 </template>
 <style scoped>
