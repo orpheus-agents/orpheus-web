@@ -139,6 +139,8 @@ An open broker panel keeps polling after the run finishes. In-flight HTTP calls
 can still complete, and concurrent history writes can commit out of ID order.
 Web requests pages in ascending ID order. Each refresh rechecks loaded pages
 for missing IDs and keeps the current page boundary until the last page.
+Live refreshes add up to 1,000 rows per poll so ongoing writes cannot
+delay the first update indefinitely.
 Select a known service or enter a service UUID to search beyond the pages already loaded.
 
 ```text
@@ -259,6 +261,8 @@ with access to that image. Ordinary branch builds do not publish images.
 make check                         # generation, lint, tests, dead code, vulnerabilities, build
 npx playwright install chromium
 npm run e2e                        # browser fixtures, no backend required
+npx playwright install webkit
+WEBKIT=1 npm run e2e -- -g 'broker|late commit'  # WebKit scrolling and focus
 npm run test:integration            # real pinned core + Postgres + nginx + Keycloak
 ```
 

@@ -3,6 +3,9 @@ import { get } from '../api/client'
 import { PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder as Order, type BrokerRequest } from '../api/generated'
 import { usePolling } from './usePolling'
 
+// Limit new rows per poll so a busy run cannot keep extending a refresh.
+const maxNewRows = 1000
+
 export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>) {
   const open = ref(false)
   const service = ref('')
@@ -44,7 +47,10 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       } else {
         // IDs can commit late. Recheck through the last loaded ID while paging,
         // then follow new requests automatically once the reader catches up.
-        while (result.next_cursor && (!cursor.value || !result.items.some(row => row.id === last?.id))) {
+        const limit = items.value.length + maxNewRows
+        while (result.next_cursor && (cursor.value
+          ? !result.items.some(row => row.id === last?.id)
+          : rows.length < limit)) {
           result = await page(signal, result.next_cursor)
           if (signal.aborted) return
           rows.push(...result.items)
@@ -52,6 +58,8 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
         if (cursor.value) {
           const boundary = rows.findIndex(row => row.id === last?.id)
           if (boundary >= 0) rows.length = boundary + 1
+        } else if (rows.length > limit) {
+          rows.length = limit
         }
         items.value = rows
       }
@@ -71,11 +79,11 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
 
   function refresh() {
     polling.reset()
-    void polling.refresh()
+    return polling.refresh()
   }
   function more() {
     loadingMore = true
-    refresh()
+    return refresh()
   }
 
   watch([service, uuid, errorsOnly], () => {

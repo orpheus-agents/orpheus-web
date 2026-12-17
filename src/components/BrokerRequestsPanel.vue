@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, toRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BrokerRequest } from '../api/generated'
 import { useBrokerRequests } from '../composables/useBrokerRequests'
@@ -14,10 +14,11 @@ const { open, service, uuid, invalid, errorsOnly, services, items, cursor, pendi
   updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
 
 // A delayed insert must not move a focused row into a different component.
+const blockKey = (id: string) => String(BigInt(id) / 25n)
 const blocks = computed(() => {
   const groups = new Map<string, BrokerRequest[]>()
   for (const row of items.value) {
-    const key = String(BigInt(row.id) / 25n)
+    const key = blockKey(row.id)
     const group = groups.get(key)
     if (group) group.push(row)
     else groups.set(key, [row])
@@ -41,6 +42,21 @@ function leaveBlock(event: FocusEvent) {
   if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.request-block'))) {
     focused.value = undefined
   }
+}
+
+async function loadMore(event: MouseEvent) {
+  if (pending.value) return
+  const button = event.currentTarget as HTMLButtonElement
+  const panel = button.closest('details')
+  const start = items.value.length
+  await more()
+  const first = items.value[start]
+  if (!first || event.detail !== 0 || !panel?.open) return
+  // On the last page the button disappears. Respect Tab away during loading.
+  if (document.activeElement !== button && (button.isConnected || document.activeElement !== document.body)) return
+  focused.value = blockKey(first.id)
+  await nextTick()
+  panel.querySelector<HTMLElement>(`[data-request-id="${first.id}"]`)?.focus()
 }
 
 function toggleRow(id: string, isOpen: boolean) {
@@ -80,7 +96,7 @@ function toggleRow(id: string, isOpen: boolean) {
           @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
         />
         <div v-if="cursor" class="border-t border-line p-4 text-center">
-          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
+          <button class="button aria-disabled:opacity-50" :aria-disabled="pending" @click="loadMore">{{ t('broker.more') }}</button>
         </div>
       </template>
     </div>

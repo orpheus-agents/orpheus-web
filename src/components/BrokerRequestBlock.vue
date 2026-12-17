@@ -58,7 +58,7 @@ onUnmounted(() => observer?.disconnect())
         v-for="row in rows" :key="row.id" v-memo="[row.id, row.service_code, locale, timeZone, expanded.has(row.id)]"
         class="group border-t border-line" :open="expanded.has(row.id)" @toggle="emit('toggleRow', row.id, ($event.target as HTMLDetailsElement).open)"
       >
-        <summary class="request-grid grid cursor-pointer list-none font-mono text-xs hover:bg-surface-subtle">
+        <summary :data-request-id="row.id" class="request-grid grid cursor-pointer list-none font-mono text-xs hover:bg-surface-subtle">
           <span class="flex min-w-0 items-center gap-3 @2xl:contents">
             <span class="flex items-center gap-1">
               <ChevronRight class="size-3 shrink-0 group-open:rotate-90" aria-hidden="true" />

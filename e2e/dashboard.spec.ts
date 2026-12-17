@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mockAPI } from './fixtures'
 import { sid, rid, history, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
 import { BrokerRequestOutcome, ToolItemType, ToolCallEventType, CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
@@ -734,8 +734,7 @@ test('expanded broker targets reflow while offscreen', async ({ page }) => {
   expect(await block.evaluate(el => el.clientHeight)).toBe(wide)
 })
 
-test('scrolling up from the end of the broker feed crosses unmounted blocks', async ({ page }) => {
-  await page.setViewportSize({ width: 1495, height: 820 })
+async function openPagedBrokerFeed(page: Page) {
   const items = brokerRows(135).map(row => ({ ...row, id: String(1229 + Number(row.id)) }))
   await page.route('**/broker-requests?*', route => {
     const query = new URL(route.request().url()).searchParams
@@ -749,7 +748,25 @@ test('scrolling up from the end of the broker feed crosses unmounted blocks', as
   await page.goto('/sessions/' + sid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
   await title.click()
-  const panel = title.locator('..')
+  return title.locator('..')
+}
+
+test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
+  const panel = await openPagedBrokerFeed(page)
+  const more = panel.getByRole('button', { name: 'Show more' })
+  for (const id of [51, 101]) {
+    await more.focus()
+    await more.press('Enter')
+    await expect(panel.locator(`summary:has([title="/tickets/${id}"])`)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(panel.locator(`summary:has([title="/tickets/${id + 1}"])`)).toBeFocused()
+  }
+  await expect(more).toHaveCount(0)
+})
+
+test('scrolling up from the end of the broker feed crosses unmounted blocks', async ({ page }) => {
+  await page.setViewportSize({ width: 1495, height: 820 })
+  const panel = await openPagedBrokerFeed(page)
   const more = panel.getByRole('button', { name: 'Show more' })
   await expect(panel.locator('summary [title]').first()).toHaveAttribute('title', '/tickets/1')
   await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/50')

@@ -69,6 +69,23 @@ it('follows a burst across pages after opening an empty feed', async () => {
   expect(panel.find('button.button').exists()).toBe(false)
 })
 
+it('publishes live rows while writes keep extending the last page', async () => {
+  fetcher.mockResolvedValueOnce(page(['1']))
+  await toggle(true)
+  let writing = true
+  fetcher.mockImplementation(async url => {
+    const start = Number(new URL(String(url), 'https://example.test').searchParams.get('cursor') ?? 0)
+    if (start >= 1100) throw new Error('unbounded refresh')
+    return page(Array.from({ length: 50 }, (_, i) => String(start + i + 1)), writing || start < 1000 ? String(start + 50) : null)
+  })
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(panel.findAll('details.group').at(-1)?.text()).toContain('/tickets/1001')
+  expect(panel.find('button.button').exists()).toBe(false)
+  writing = false
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(panel.findAll('details.group').at(-1)?.text()).toContain('/tickets/1050')
+})
+
 it('filters on the server and ignores stale responses on filter changes and unmount', async () => {
   let resolveStale!: (value: Response) => void
   const stale = new Promise<Response>(resolve => { resolveStale = resolve })
