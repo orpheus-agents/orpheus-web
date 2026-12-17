@@ -69,7 +69,7 @@ function toggleRow(id: string, isOpen: boolean) {
 <template>
   <div ref="root" class="@container" :aria-busy="(stale && pending) || undefined">
     <Teleport v-if="active && actions" :to="actions">
-      <RefreshStatus compact :updated-at="updatedAt" :disconnected="disconnected" :pending="pending || invalid" @refresh="refresh" />
+      <RefreshStatus compact :updated-at="updatedAt" :disconnected="disconnected" :pending="pending" :disabled="invalid" @refresh="refresh" />
     </Teleport>
     <div class="flex flex-wrap items-center gap-4 px-5 py-4 sm:px-6">
       <select v-model="service" class="field max-w-full @sm:w-auto" :aria-label="t('broker.service')">

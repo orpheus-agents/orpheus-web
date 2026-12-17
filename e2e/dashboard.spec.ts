@@ -822,6 +822,7 @@ test('changing Errors only replaces broker rows without flashing the loader', as
     await expect(refresh).toBeDisabled()
     await expect(summaries).toHaveCount(8)
     await expect(panel.locator('.animate-pulse')).toHaveCount(0)
+    await expect(panel.locator('[inert]')).toHaveCSS('transition-delay', '0.15s')
     const more = panel.locator('[inert] button.button')
     await expect(more).toHaveAttribute('aria-disabled', 'true')
     await expect(more).toHaveCSS('opacity', '1')
@@ -840,6 +841,8 @@ test('changing Errors only replaces broker rows without flashing the loader', as
   await panel.getByRole('combobox').selectOption('custom')
   await expect(panel.getByText('Enter a complete service UUID.')).toBeVisible()
   await expect(panel.locator('[inert] summary')).toHaveCount(8)
+  await expect(refresh).toBeDisabled()
+  await expect(refresh.locator('svg')).toHaveCSS('animation-name', 'none')
   await expect(page.getByRole('tablist').locator('..').locator('time')).toBeVisible()
 })
 
