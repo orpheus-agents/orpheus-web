@@ -807,7 +807,7 @@ test('changing Errors only replaces broker rows without flashing the loader', as
   await page.route('**/broker-requests?*', async route => {
     const filtered = new URL(route.request().url()).searchParams.get('errors_only') === 'true'
     if (filtered) await wait
-    await route.fulfill({ json: { items: filtered ? errors : all, next_cursor: null } })
+    await route.fulfill({ json: { items: filtered ? errors : all, next_cursor: filtered ? null : 'more' } })
   })
   await page.goto('/sessions/' + sid)
   const { panel, refresh } = await openBroker(page)
@@ -822,6 +822,9 @@ test('changing Errors only replaces broker rows without flashing the loader', as
     await expect(refresh).toBeDisabled()
     await expect(summaries).toHaveCount(8)
     await expect(panel.locator('.animate-pulse')).toHaveCount(0)
+    const more = panel.locator('[inert] button.button')
+    await expect(more).toHaveAttribute('aria-disabled', 'true')
+    await expect(more).toHaveCSS('opacity', '1')
     await expect(page.getByRole('tablist').locator('..').locator('time')).toBeVisible()
     expect(await panel.evaluate(el => el.offsetHeight)).toBe(height)
     await expect(checkbox).toBeEnabled()
@@ -834,6 +837,10 @@ test('changing Errors only replaces broker rows without flashing the loader', as
   await checkbox.uncheck()
   await expect(summaries).toHaveCount(8)
   await expect(panel.locator('details[open]')).toHaveCount(0)
+  await panel.getByRole('combobox').selectOption('custom')
+  await expect(panel.getByText('Enter a complete service UUID.')).toBeVisible()
+  await expect(panel.locator('[inert] summary')).toHaveCount(8)
+  await expect(page.getByRole('tablist').locator('..').locator('time')).toBeVisible()
 })
 
 test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {

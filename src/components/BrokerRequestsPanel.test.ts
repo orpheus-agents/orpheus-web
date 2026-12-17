@@ -75,7 +75,8 @@ it('shows its refresh state in the run panel header only while its tab is shown'
   expect(actions.querySelector('button[aria-label="Refresh"]')).not.toBeNull()
   expect(panel.text()).not.toContain('Updated')
   await panel.get('select').setValue('custom')
-  expect(actions.textContent).toBe('')
+  expect(actions.textContent).toContain('Updated')
+  expect(actions.querySelector('button')?.disabled).toBe(true)
   await panel.get('select').setValue('')
   await toggle(false)
   expect(actions.textContent).toBe('')
@@ -130,6 +131,7 @@ it('retains the page during a service change and uses only the replacement curso
   expect(panel.get('[inert]').findAll('summary')).toHaveLength(2)
   expect(panel.attributes('aria-busy')).toBe('true')
   expect(panel.get('button.button').attributes('aria-disabled')).toBe('true')
+  expect(panel.get('button.button').classes()).not.toContain('opacity-50')
   expect(fetcher.mock.calls[1][0]).toContain(`?order=asc&service_id=${sid}&errors_only=false`)
   release(page(['4'], 'replacement'))
   await flushPromises()
@@ -221,14 +223,22 @@ it('reconciles delayed commits below the newest ID without losing the next page 
 })
 
 it('accepts a service UUID outside the loaded pages', async () => {
-  fetcher.mockResolvedValueOnce(page(['5'], 'nextPage')).mockResolvedValueOnce(page([]))
+  let release!: (response: Response) => void
+  fetcher.mockResolvedValueOnce(page(['5'], 'nextPage')).mockReturnValueOnce(new Promise(resolve => { release = resolve }))
   await toggle(true)
   await panel.get('select').setValue('custom')
+  await panel.get('input.field').setValue('abc')
   await panel.get('input[type="checkbox"]').setValue(true)
+  expect(panel.text()).toContain('Enter a complete service UUID.')
+  expect(panel.get('[inert] summary').attributes('data-request-id')).toBe('5')
   expect(fetcher).toHaveBeenCalledTimes(1)
   await panel.get('input.field').setValue(rid)
-  await flushPromises()
+  expect(panel.get('[inert] summary').attributes('data-request-id')).toBe('5')
   expect(fetcher.mock.calls[1][0]).toContain(`service_id=${rid}&errors_only=true`)
+  release(page([]))
+  await flushPromises()
+  expect(panel.text()).toContain('No broker requests recorded')
+  expect(panel.find('[inert]').exists()).toBe(false)
 })
 
 it('fills gaps without loading unseen pages until the reader asks for more', async () => {

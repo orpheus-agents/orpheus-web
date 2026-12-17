@@ -23,13 +23,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const { t } = useI18n()
   let onAppend: ((id: string) => void) | undefined
 
-  function clearResults() {
-    items.value = []
-    cursor.value = null
-    updatedAt.value = null
-    stale.value = false
-  }
-
   function page(signal: AbortSignal, order: Order, position?: string) {
     return get('/api/v1/sessions/{sid}/runs/{rid}/broker-requests', {
       path: { sid, rid }, signal,
@@ -80,7 +73,12 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       error.value = null
     } catch (cause) {
       if (!signal.aborted) {
-        if (stale.value) clearResults()
+        if (stale.value) {
+          items.value = []
+          cursor.value = null
+          updatedAt.value = null
+          stale.value = false
+        }
         error.value = cause
         if (append) push(t('broker.loadFailed'))
       }
@@ -104,8 +102,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   }
 
   watch([service, uuid, errorsOnly], () => {
-    if (invalid.value) clearResults()
-    else stale.value = updatedAt.value !== null
+    stale.value = updatedAt.value !== null
     error.value = null
     onAppend = undefined
     pending.value = false
