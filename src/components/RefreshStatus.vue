@@ -10,7 +10,7 @@ const { t } = useI18n()
 <template>
   <div class="flex flex-wrap items-center gap-3 font-mono text-xs text-muted" role="status">
     <span v-if="disconnected" class="flex items-center gap-2"><span class="marker border border-muted" aria-hidden="true" />{{ t('common.reconnecting') }}</span>
-    <span v-if="updatedAt" class="flex items-center gap-2"><span v-if="!disconnected" class="marker bg-accent" aria-hidden="true" /><span :class="{ 'max-sm:sr-only': compact }">{{ t('common.updated') }}
+    <span v-if="updatedAt" class="flex items-center gap-2"><span v-if="!disconnected" class="marker bg-accent" aria-hidden="true" /><span :class="{ 'max-sm:sr-only': compact && !disconnected }">{{ t('common.updated') }}
       <RelativeTime :timestamp="updatedAt" /></span></span>
     <button class="icon-button" :disabled="pending" :aria-label="t('common.refresh')" @click="$emit('refresh')">
       <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': pending }" aria-hidden="true" />

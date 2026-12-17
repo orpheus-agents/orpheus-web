@@ -562,6 +562,16 @@ test('Tab enters the conversation even when all messages are read-only', async (
   await expect(panel).toBeFocused()
 })
 
+test('a mixed-case permalink selects the canonical run even outside the list page', async ({ page }) => {
+  const latest = 'aaaaaaaa-bbbb-4444-8888-abcdef123456'
+  await page.route(`**/api/v1/sessions/${sid}`, route => route.fulfill({ json: session({ last_run_id: latest }) }))
+  await page.route(`**/api/v1/sessions/${sid}/runs/*`, route => route.fulfill({ json: run({ id: latest }) }))
+  await page.goto(`/sessions/${sid}/runs/${latest.toUpperCase()}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', `/sessions/${sid}/runs/${latest}`)
+  await expect(nav.getByRole('link', { name: 'Show latest' })).toHaveCount(0)
+})
+
 test('a deep link keeps its loaded run while the run list is unavailable', async ({ page }) => {
   await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }), { times: 1 })
   await page.goto(`/sessions/${sid}/runs/${rid}`)
@@ -850,8 +860,12 @@ test('Tab follows the focused broker request when the viewport is elsewhere', as
   await expect(summary(400)).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(summary(1)).toBeFocused()
-  await summary(49).focus()
-  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  // A later scroll in the same frame takes priority over deferred focus correction.
+  await summary(49).evaluate(async el => {
+    el.focus()
+    el.closest('[role="tabpanel"]')!.scrollIntoView({ block: 'end' })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  })
   await expect(summary(400)).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(summary(50)).toBeFocused()
@@ -950,8 +964,7 @@ for (const width of [1440, 320]) {
   })
 }
 
-test('a reconnecting header keeps the focused copy button visible when it wraps', async ({ page }) => {
-  await page.clock.install()
+test('a reconnecting header keeps the focused copy button visible when it wraps', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   const panel = await openPagedBrokerFeed(page)
   const header = page.getByRole('tablist').locator('..')
@@ -959,13 +972,14 @@ test('a reconnecting header keeps the focused copy button visible when it wraps'
   await row.locator('summary').press('Enter')
   const copy = row.getByRole('button')
   await expect(copy).toBeVisible()
-  await copy.focus()
+  await row.locator('summary').press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   await expect(copy).toBeFocused()
   const height = await header.evaluate(el => el.offsetHeight)
   await copy.evaluate((el, y) => window.scrollBy(0, el.getBoundingClientRect().top - y - 4), height)
   await page.route('**/broker-requests?*', route => route.fulfill({ status: 503 }))
-  await page.clock.fastForward(5000)
-  await expect(header.getByText('Reconnecting…')).toBeVisible()
+  await expect(header.getByText('Reconnecting…')).toBeVisible({ timeout: 10000 })
+  await expect.poll(() => header.locator('time').evaluate(el => el.parentElement!.offsetWidth)).toBeGreaterThan(1)
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const wrapped = await header.evaluate(el => el.offsetHeight)
   expect(wrapped).toBeGreaterThan(height)
   await expect(copy).toBeFocused()

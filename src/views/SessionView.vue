@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft } from 'lucide-vue-next'
 import { useCatalogs } from '../composables/useCatalogs'
@@ -19,8 +19,8 @@ import ErrorDetails from '../components/ErrorDetails.vue'
 import TokenUsageBreakdown from '../components/TokenUsageBreakdown.vue'
 const { t, locale } = useI18n()
 const props = defineProps<{ sid: string; rid?: string }>()
-const sid = toRef(props, 'sid')
-const rid = toRef(props, 'rid')
+const sid = computed(() => props.sid.toLowerCase())
+const rid = computed(() => props.rid?.toLowerCase())
 const { data, run, runError, runPending, runStale, sessionPending, selected, error, pending, updatedAt, disconnected, refresh } = useSession(sid, rid)
 const catalogs = useCatalogs(() => data.value ? [data.value.configuration.agent.profile] : [])
 const template = useTemplateReference(() => data.value?.configuration.sandbox.template)

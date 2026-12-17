@@ -24,7 +24,7 @@ function revealFocus(previousHeight = 0) {
   const rect = target.getBoundingClientRect()
   const edge = header.value.getBoundingClientRect()
   // Don't pull readers back to a control they already scrolled past.
-  if (previousHeight && rect.bottom <= edge.top + previousHeight) return
+  if (rect.bottom <= edge.top + previousHeight) return
   const gap = rect.top - edge.bottom
   if (gap < 4) window.scrollBy({ top: gap - 4 })
 }
@@ -35,9 +35,10 @@ watch(header, (element, _, onCleanup) => {
   if (!element || typeof ResizeObserver === 'undefined') return
   let height = element.offsetHeight
   const observer = new ResizeObserver(() => {
-    const next = element.offsetHeight
-    if (next > height) revealFocus(height)
-    height = next
+    const previous = height
+    height = element.offsetHeight
+    // Let WebKit finish scroll anchoring after the status wraps.
+    if (height > previous) requestAnimationFrame(() => revealFocus(previous))
   })
   observer.observe(element)
   onCleanup(() => observer.disconnect())
