@@ -17,8 +17,9 @@ const { data, error, pending, stale, refresh, cursor } = useRuns(toRef(props, 's
 const tabs = computed(() => {
   const page = data.value?.items ?? []
   const current = props.current
-  return current && current.id === props.selected && !page.some(item => item.id === current.id)
-    ? [current, ...page] : page
+  if (!current || current.id !== props.selected) return page
+  const index = page.findIndex(item => item.id === current.id)
+  return index < 0 ? [current, ...page] : page.map(item => item.id === current.id ? current : item)
 })
 const list = useTemplateRef<HTMLElement>('list')
 // Paging can move the selected link. Routine polling at the same position keeps manual scrolling.

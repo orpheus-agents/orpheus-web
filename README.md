@@ -179,7 +179,11 @@ Returning to the first page resumes the rolling window.
 
 Session details show the latest run by default; the run tabs open any previous
 run by a stable URL. The open view is part of the URL (`?tab=broker`), so it survives
-reloads and switching runs. History starts with a snapshot and continues with SSE after
+reloads and switching runs. The selected tab uses the same run snapshot as the
+details. During a run switch, the previous content stays in place but its controls
+and broker polling are suspended until the new run loads.
+
+History starts with a snapshot and continues with SSE after
 its `event_cursor`. Each update replaces the row with the same object ID. Web sorts
 messages, tools and compactions by the server’s opaque `sort_key` in the
 snapshot and in SSE. New items appear immediately. An update to an unloaded

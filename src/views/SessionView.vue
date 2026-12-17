@@ -60,13 +60,14 @@ function refreshAll() {
         <RunTabs class="xl:col-start-2 xl:row-start-1" :sid="sid" :selected="selected ?? ''" :current="run" :latest="data.last_run_id" />
         <div
           class="flex min-w-0 flex-col transition-opacity xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:self-stretch"
-          :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined"
+          :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" :inert="runStale"
         >
-          <RunPanel v-if="run" :key="run.id" class="flex-1 max-xl:border-t-0" :sid="sid" :run="run" @changed="refresh" />
+          <RunPanel v-if="run" :key="run.id" class="flex-1 max-xl:border-t-0" :sid="sid" :run="run" :stale="runStale" @changed="refresh" />
           <PageState v-else class="max-xl:border-t-0" :loading="runPending" :error="runError" @retry="refresh" />
         </div>
         <aside class="mt-5 min-w-0 space-y-5 xl:col-start-2 xl:row-start-2">
-          <RunDetails v-if="run" :run="run" class="transition-opacity" :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" /><SessionInfo
+          <RunDetails v-if="run" :key="run.id" :run="run" class="transition-opacity" :class="{ 'opacity-50': runStale }" :aria-busy="runStale || undefined" :inert="runStale" />
+          <SessionInfo
             :session="data" :profiles="catalogs.profiles.value" :template="template.template.value"
           />
         </aside>

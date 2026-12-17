@@ -5,7 +5,7 @@ import type { Run } from '../api/generated'
 import { RUN_TABS, useRunTab, type RunTab } from '../composables/useRunTab'
 import HistoryPanel from './HistoryPanel.vue'
 import BrokerRequestsPanel from './BrokerRequestsPanel.vue'
-defineProps<{ sid: string; run: Run }>()
+defineProps<{ sid: string; run: Run; stale?: boolean }>()
 defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 const { tab, select } = useRunTab()
@@ -77,12 +77,12 @@ function move(event: KeyboardEvent) {
       v-show="tab === 'dialog'" id="run-panel-dialog" role="tabpanel" aria-labelledby="run-tab-dialog"
       tabindex="0" class="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
     >
-      <HistoryPanel :sid="sid" :rid="run.id" :active="tab === 'dialog'" :actions="actions" @changed="$emit('changed')" />
+      <HistoryPanel :sid="sid" :rid="run.id" :active="!stale && tab === 'dialog'" :actions="actions" @changed="!stale && $emit('changed')" />
     </div>
     <div v-show="tab === 'broker'" id="run-panel-broker" role="tabpanel" aria-labelledby="run-tab-broker">
       <BrokerRequestsPanel
         v-if="brokerMounted" :sid="sid" :rid="run.id" :finished="run.finished_at !== null"
-        :active="tab === 'broker'" :actions="actions"
+        :active="!stale && tab === 'broker'" :actions="actions"
       />
     </div>
   </section>

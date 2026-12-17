@@ -503,6 +503,52 @@ test('run tabs keep their page, the scroll position and the open view while swit
   await expect(page.getByRole('tabpanel', { name: 'Broker' })).toBeHidden()
 })
 
+test('the selected run uses the detail status even when refreshing the run list fails', async ({ page }) => {
+  await page.clock.install()
+  await page.goto(`/sessions/${sid}`)
+  const nav = page.getByRole('navigation', { name: 'Runs' })
+  const selected = nav.locator('a[aria-current="page"]')
+  await expect(nav.getByRole('link')).toHaveCount(2)
+  await expect(selected).toContainText('Running')
+  await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }))
+  await page.route(`**/api/v1/sessions/${sid}/runs/${rid}`, route => route.fulfill({
+    json: run({ status: RunStatus.completed, finished_at: timestamp }),
+  }))
+  await page.clock.fastForward(5000)
+  await expect(page.getByRole('heading', { name: 'Run #3' }).locator('..')).toContainText('Completed')
+  await expect(selected).toContainText('Completed')
+  await expect(nav.getByRole('link')).toHaveCount(2)
+})
+
+test('a delayed run switch disables the previous broker feed and stops its polls', async ({ page }) => {
+  await page.clock.install()
+  const older = '44444444-4444-4444-8444-444444444444'
+  let release!: () => void
+  const ready = new Promise<void>(resolve => { release = resolve })
+  await page.route(`**/api/v1/sessions/${sid}/runs/${older}`, async route => {
+    await ready
+    await route.fulfill({ json: run({ id: older, number: 2 }) })
+  })
+  let polls = 0
+  await page.route(`**/runs/${rid}/broker-requests?*`, route => {
+    polls++
+    return route.fulfill({ json: { items: brokerRows(1), next_cursor: null } })
+  })
+  await page.goto(`/sessions/${sid}?tab=broker`)
+  const request = page.locator('summary[data-request-id="1"]')
+  await expect(request).toBeVisible()
+  await page.getByRole('link', { name: /Run #2/ }).click()
+  try {
+    await expect(page.locator('[inert] summary[data-request-id="1"]')).toHaveCount(1)
+    await page.clock.fastForward(5000)
+    expect(polls).toBe(1)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('tabpanel', { name: 'Broker' })).toContainText('No broker requests recorded')
+  await expect(request).toHaveCount(0)
+})
+
 test('Tab enters the conversation even when all messages are read-only', async ({ page }) => {
   const snapshot = history()
   snapshot.items = snapshot.items.filter(item => item.type !== ToolItemType.tool_call)
