@@ -617,9 +617,12 @@ test('a live broker feed keeps its place and expanded requests across a burst', 
   const items = brokerRows(1000)
   let count = 40
   await page.route('**/broker-requests?*', route => {
-    const start = Number(new URL(route.request().url()).searchParams.get('cursor') ?? 0)
+    const query = new URL(route.request().url()).searchParams
+    const desc = query.get('order') === 'desc'
+    const start = Number(query.get('cursor') ?? 0)
     const end = Math.min(start + 50, count)
-    return route.fulfill({ json: { items: items.slice(start, end), next_cursor: end < count ? String(end) : null } })
+    const rows = desc ? items.slice(count - end, count - start).reverse() : items.slice(start, end)
+    return route.fulfill({ json: { items: rows, next_cursor: end < count ? String(end) : null } })
   })
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -647,7 +650,7 @@ test('a late commit preserves keyboard focus on the expanded request', async ({ 
   const items = brokerRows(40)
   let committed = false
   await page.route('**/broker-requests?*', route => route.fulfill({
-    json: { items: committed ? items : items.filter(row => row.id !== '2'), next_cursor: null },
+    json: { items: committed ? items.toReversed() : items.filter(row => row.id !== '2'), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -693,7 +696,7 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
   const items = brokerRows(400)
   let committed = false
   await page.route('**/broker-requests?*', route => route.fulfill({
-    json: { items: committed ? items : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
+    json: { items: committed ? items.toReversed() : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -762,6 +765,28 @@ test('keyboard pagination focuses the first new broker request on every page', a
     await expect(panel.locator(`summary:has([title="/tickets/${id + 1}"])`)).toBeFocused()
   }
   await expect(more).toHaveCount(0)
+})
+
+test('keyboard pagination resumes after a hidden tab interrupts a broker page', async ({ page }) => {
+  const panel = await openPagedBrokerFeed(page)
+  const more = panel.getByRole('button', { name: 'Show more' })
+  await more.click()
+  await expect(panel.locator('[title="/tickets/100"]')).toBeVisible()
+  const visibility = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { value, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+  const interrupted = page.waitForRequest('**/broker-requests?*cursor=100*')
+  await page.route('**/broker-requests?*cursor=100*', async route => {
+    await visibility(true)
+    await route.abort()
+  }, { times: 1 })
+  await more.focus()
+  await more.press('Enter')
+  await interrupted
+  await page.waitForFunction(() => document.hidden)
+  await visibility(false)
+  await expect(panel.locator('summary:has([title="/tickets/101"])')).toBeFocused()
 })
 
 test('scrolling up from the end of the broker feed crosses unmounted blocks', async ({ page }) => {

@@ -1,10 +1,9 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useToasts } from './useToasts'
 import { get } from '../api/client'
 import { PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder as Order, type BrokerRequest } from '../api/generated'
 import { usePolling } from './usePolling'
-
-// Limit new rows per poll so a busy run cannot keep extending a refresh.
-const maxNewRows = 1000
 
 export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolean>) {
   const open = ref(false)
@@ -19,13 +18,15 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const pending = ref(false)
   const error = shallowRef<unknown>(null)
   const updatedAt = ref<string | null>(null)
-  let loadingMore = false
+  const { push } = useToasts()
+  const { t } = useI18n()
+  let onAppend: ((id: string) => void) | undefined
 
-  function page(signal: AbortSignal, after?: string) {
+  function page(signal: AbortSignal, order: Order, position?: string) {
     return get('/api/v1/sessions/{sid}/runs/{rid}/broker-requests', {
       path: { sid, rid }, signal,
       query: {
-        order: Order.asc, cursor: after,
+        order, cursor: position,
         service_id: service.value === 'custom' ? uuid.value : service.value || undefined,
         errors_only: errorsOnly.value,
       },
@@ -35,31 +36,31 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const polling = usePolling(async (signal) => {
     if (!open.value || invalid.value) return
     pending.value = true
-    const append = loadingMore
+    const append = onAppend
     try {
-      const last = items.value.at(-1)
-      let result = await page(signal, append ? cursor.value! : undefined)
+      // Manual pages start at the beginning. Once caught up, refresh from the
+      // highest ID down so concurrent writes cannot extend the current scan.
+      const live = updatedAt.value !== null && !cursor.value
+      const order = live ? Order.desc : Order.asc
+      let result = await page(signal, order, append ? cursor.value! : undefined)
       if (signal.aborted) return
       const rows = result.items
       if (append || !updatedAt.value) {
         items.value = append ? [...items.value, ...rows] : rows
         cursor.value = result.next_cursor
+        if (append && rows[0]) append(rows[0].id)
       } else {
-        // IDs can commit late. Recheck through the last loaded ID while paging,
-        // then follow new requests automatically once the reader catches up.
-        const limit = items.value.length + maxNewRows
-        while (result.next_cursor && (cursor.value
-          ? !result.items.some(row => row.id === last?.id)
-          : rows.length < limit)) {
-          result = await page(signal, result.next_cursor)
+        // Reconcile late commits without advancing the manual cursor.
+        const last = items.value.at(-1)
+        while (result.next_cursor && (live || !result.items.some(row => row.id === last?.id))) {
+          result = await page(signal, order, result.next_cursor)
           if (signal.aborted) return
           rows.push(...result.items)
         }
-        if (cursor.value) {
+        if (live) rows.reverse()
+        else {
           const boundary = rows.findIndex(row => row.id === last?.id)
           if (boundary >= 0) rows.length = boundary + 1
-        } else if (rows.length > limit) {
-          rows.length = limit
         }
         items.value = rows
       }
@@ -67,23 +68,26 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       updatedAt.value = new Date().toISOString()
       error.value = null
     } catch (cause) {
-      if (!signal.aborted) error.value = cause
+      if (!signal.aborted) {
+        error.value = cause
+        if (append) push(t('broker.loadFailed'))
+      }
       throw cause
     } finally {
       if (!signal.aborted) {
         pending.value = false
-        loadingMore = false
+        onAppend = undefined
       }
     }
   }, 5000)
 
   function refresh() {
     polling.reset()
-    return polling.refresh()
+    void polling.refresh()
   }
-  function more() {
-    loadingMore = true
-    return refresh()
+  function more(onLoaded: (id: string) => void) {
+    onAppend = onLoaded
+    refresh()
   }
 
   watch([service, uuid, errorsOnly], () => {
@@ -91,17 +95,18 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     cursor.value = null
     error.value = null
     updatedAt.value = null
-    loadingMore = false
+    onAppend = undefined
     pending.value = false
     refresh()
   }, { flush: 'sync' })
   watch(finished, () => {
-    if (open.value && !loadingMore) refresh()
+    if (open.value && !onAppend) refresh()
   })
   watch(open, (value) => {
     if (value) refresh()
     else {
       polling.cancel()
+      onAppend = undefined
       pending.value = false
     }
   })

@@ -308,6 +308,7 @@
     "hidden": "Address hidden",
     "id": "Request ID",
     "phase": "Phase",
+    "loadFailed": "Could not load requests. Select Show more to try again.",
     "more": "Show more",
     "outcome": {
       "upstream": "service",

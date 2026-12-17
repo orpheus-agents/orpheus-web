@@ -5,6 +5,9 @@ import { rid, sid, timestamp } from '../test/fixtures'
 import { createTestI18n } from '../test/i18n'
 import BrokerRequestsPanel from './BrokerRequestsPanel.vue'
 
+const push = vi.fn()
+vi.mock('../composables/useToasts', () => ({ useToasts: () => ({ push }) }))
+
 const fetcher = vi.fn<typeof fetch>()
 function page(ids: string[], next_cursor: string | null = null, method = 'GET') {
   const items = ids.map((id): BrokerRequest => ({
@@ -25,6 +28,7 @@ async function toggle(open: boolean) {
   await flushPromises()
 }
 beforeEach(() => {
+  push.mockClear()
   vi.useFakeTimers()
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })
   vi.stubGlobal('fetch', fetcher.mockReset())
@@ -39,7 +43,7 @@ afterEach(() => {
 it('automatically appends multiple pages of new requests without collapsing earlier rows', async () => {
   expect(fetcher).not.toHaveBeenCalled()
   fetcher.mockResolvedValueOnce(page(['1'], 'next')).mockResolvedValueOnce(page(['2', '3']))
-    .mockResolvedValueOnce(page(['1', '2'], 'between')).mockResolvedValueOnce(page(['3', '4'], 'more')).mockResolvedValueOnce(page(['5', '6']))
+    .mockResolvedValueOnce(page(['6', '5'], 'between')).mockResolvedValueOnce(page(['4', '3'], 'more')).mockResolvedValueOnce(page(['2', '1']))
   await toggle(true)
   expect(fetcher.mock.calls[0][0]).toContain('order=asc')
   expect(panel.findAll('details.group')).toHaveLength(1)
@@ -62,28 +66,41 @@ it('automatically appends multiple pages of new requests without collapsing earl
 })
 
 it('follows a burst across pages after opening an empty feed', async () => {
-  fetcher.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page(['1'], 'next')).mockResolvedValueOnce(page(['2']))
+  fetcher.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page(['2'], 'next')).mockResolvedValueOnce(page(['1']))
   await toggle(true)
   await vi.advanceTimersByTimeAsync(5000)
   expect(panel.findAll('details.group')).toHaveLength(2)
   expect(panel.find('button.button').exists()).toBe(false)
 })
 
-it('publishes live rows while writes keep extending the last page', async () => {
-  fetcher.mockResolvedValueOnce(page(['1']))
-  await toggle(true)
-  let writing = true
+it('bounds each live refresh at its first ID while new writes continue', async () => {
+  let highest = 1
   fetcher.mockImplementation(async url => {
-    const start = Number(new URL(String(url), 'https://example.test').searchParams.get('cursor') ?? 0)
-    if (start >= 1100) throw new Error('unbounded refresh')
-    return page(Array.from({ length: 50 }, (_, i) => String(start + i + 1)), writing || start < 1000 ? String(start + 50) : null)
+    const query = new URL(String(url), 'https://example.test').searchParams
+    const before = Number(query.get('cursor') ?? (highest + 1))
+    highest++
+    return page([String(before - 1)], before > 2 ? String(before - 1) : null)
   })
+  await toggle(true)
   await vi.advanceTimersByTimeAsync(5000)
-  expect(panel.findAll('details.group').at(-1)?.text()).toContain('/tickets/1001')
-  expect(panel.find('button.button').exists()).toBe(false)
-  writing = false
+  expect(fetcher.mock.calls.slice(1).map(([url]) => new URL(String(url), 'https://example.test').searchParams.get('order')))
+    .toEqual(['desc', 'desc'])
+  expect(panel.findAll('details.group')).toHaveLength(2)
   await vi.advanceTimersByTimeAsync(5000)
-  expect(panel.findAll('details.group').at(-1)?.text()).toContain('/tickets/1050')
+  expect(panel.findAll('details.group summary [title]').map(p => p.text())).toEqual([1, 2, 3, 4].map(id => '/tickets/' + id))
+})
+
+it('reports failed pagination once and retries from the same cursor', async () => {
+  fetcher.mockResolvedValueOnce(page(['1'], 'next')).mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(page(['2']))
+  await toggle(true)
+  await panel.get('button.button').trigger('click')
+  await flushPromises()
+  expect(push).toHaveBeenCalledTimes(1)
+  await panel.get('button.button').trigger('click')
+  await flushPromises()
+  expect(fetcher.mock.calls[2][0]).toBe(fetcher.mock.calls[1][0])
+  expect(panel.findAll('details.group')).toHaveLength(2)
 })
 
 it('filters on the server and ignores stale responses on filter changes and unmount', async () => {
@@ -126,7 +143,7 @@ it('reconciles delayed commits below the newest ID without losing the next page 
   let complete!: (value: Response) => void
   const nextPage = new Promise<Response>(resolve => { complete = resolve })
   fetcher.mockResolvedValueOnce(page(['1', '3'], 'next')).mockReturnValueOnce(nextPage)
-    .mockResolvedValueOnce(page(['1', '2', '3'], 'next')).mockResolvedValueOnce(page(['4', '5']))
+    .mockResolvedValueOnce(page(['5', '4', '3'], 'next')).mockResolvedValueOnce(page(['2', '1']))
   await toggle(true)
   await panel.get('button.button').trigger('click')
   await panel.setProps({ finished: true })

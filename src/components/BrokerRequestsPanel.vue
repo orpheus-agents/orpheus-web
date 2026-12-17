@@ -44,19 +44,17 @@ function leaveBlock(event: FocusEvent) {
   }
 }
 
-async function loadMore(event: MouseEvent) {
+function loadMore(event: MouseEvent) {
   if (pending.value) return
   const button = event.currentTarget as HTMLButtonElement
-  const panel = button.closest('details')
-  const start = items.value.length
-  await more()
-  const first = items.value[start]
-  if (!first || event.detail !== 0 || !panel?.open) return
-  // On the last page the button disappears. Respect Tab away during loading.
-  if (document.activeElement !== button && (button.isConnected || document.activeElement !== document.body)) return
-  focused.value = blockKey(first.id)
-  await nextTick()
-  panel.querySelector<HTMLElement>(`[data-request-id="${first.id}"]`)?.focus()
+  const keyboard = event.detail === 0
+  more((id) => {
+    // Check focus before Vue removes the button on the final page.
+    if (!keyboard || document.activeElement !== button) return
+    const panel = button.closest('details')
+    focused.value = blockKey(id)
+    void nextTick(() => panel?.querySelector<HTMLElement>(`[data-request-id="${id}"]`)?.focus())
+  })
 }
 
 function toggleRow(id: string, isOpen: boolean) {

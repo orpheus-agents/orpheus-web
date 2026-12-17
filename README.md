@@ -137,10 +137,10 @@ contract, code and tests, then deploy the tested core/UI pair together.
 
 An open broker panel keeps polling after the run finishes. In-flight HTTP calls
 can still complete, and concurrent history writes can commit out of ID order.
-Web requests pages in ascending ID order. Each refresh rechecks loaded pages
+Web loads manual pages in ascending ID order. Each refresh rechecks loaded pages
 for missing IDs and keeps the current page boundary until the last page.
-Live refreshes add up to 1,000 rows per poll so ongoing writes cannot
-delay the first update indefinitely.
+After the last page, refreshes read from the highest ID down and reverse
+the result for display. This bounds each scan even as new requests arrive.
 Select a known service or enter a service UUID to search beyond the pages already loaded.
 
 ```text
