@@ -12,7 +12,7 @@ import SkeletonBlock from './SkeletonBlock.vue'
 const props = defineProps<{ sid: string; selected: string; current?: Run | null; latest?: string | null }>()
 const { t } = useI18n()
 const route = useRoute()
-const { data, error, pending, refresh, cursor } = useRuns(toRef(props, 'sid'))
+const { data, error, pending, stale, refresh, cursor } = useRuns(toRef(props, 'sid'))
 // A shared link can open a run outside the visible page.
 const tabs = computed(() => {
   const page = data.value?.items ?? []
@@ -31,7 +31,10 @@ function revealSelected() {
   if (left < 0) box.scrollLeft += left
   else if (left + tab.offsetWidth > box.clientWidth) box.scrollLeft += left + tab.offsetWidth - box.clientWidth
 }
-watch([() => props.selected, selectedIndex], revealSelected, { flush: 'post' })
+// A page replacement clears stale even when the open run stays at index zero.
+watch([() => props.selected, selectedIndex, stale], () => {
+  if (!stale.value) revealSelected()
+}, { flush: 'post' })
 watch(list, (box, _, onCleanup) => {
   if (!box || typeof ResizeObserver === 'undefined') return
   const observer = new ResizeObserver(revealSelected)

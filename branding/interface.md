@@ -67,6 +67,8 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
 
 ## Components
 
+- Give a tab panel a tab stop when its first meaningful content is read-only.
+  Tab should reach that content after the active tab and its toolbar.
 - Status: an 8 px square in the state colour before a mono label; `running` is
   SemiBold in `accent-ink`.
 - Console: `term-bg`, radius 10 px, a 30 px title bar with a mono caption

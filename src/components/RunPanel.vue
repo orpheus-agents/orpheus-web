@@ -73,7 +73,10 @@ function move(event: KeyboardEvent) {
       </div>
       <div ref="actions" class="ml-auto flex min-h-12 items-center" />
     </div>
-    <div v-show="tab === 'dialog'" id="run-panel-dialog" role="tabpanel" aria-labelledby="run-tab-dialog">
+    <div
+      v-show="tab === 'dialog'" id="run-panel-dialog" role="tabpanel" aria-labelledby="run-tab-dialog"
+      tabindex="0" class="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+    >
       <HistoryPanel :sid="sid" :rid="run.id" :active="tab === 'dialog'" :actions="actions" @changed="$emit('changed')" />
     </div>
     <div v-show="tab === 'broker'" id="run-panel-broker" role="tabpanel" aria-labelledby="run-tab-broker">

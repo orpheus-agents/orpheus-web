@@ -503,6 +503,19 @@ test('run tabs keep their page, the scroll position and the open view while swit
   await expect(page.getByRole('tabpanel', { name: 'Broker' })).toBeHidden()
 })
 
+test('Tab enters the conversation even when all messages are read-only', async ({ page }) => {
+  const snapshot = history()
+  snapshot.items = snapshot.items.filter(item => item.type !== ToolItemType.tool_call)
+  await page.route('**/history?**', route => route.fulfill({ json: snapshot }))
+  await page.goto(`/sessions/${sid}`)
+  const panel = page.getByRole('tabpanel', { name: 'Conversation' })
+  await expect(panel).toContainText('Please check the pagination issue')
+  await page.getByRole('tab', { name: 'Conversation' }).press('Tab')
+  const refresh = page.getByRole('tablist').locator('..').getByRole('button', { name: 'Refresh' })
+  if (await refresh.evaluate(button => button === document.activeElement)) await page.keyboard.press('Tab')
+  await expect(panel).toBeFocused()
+})
+
 test('a deep link keeps its loaded run while the run list is unavailable', async ({ page }) => {
   await page.route(`**/api/v1/sessions/${sid}/runs?**`, route => route.fulfill({ status: 503 }), { times: 1 })
   await page.goto(`/sessions/${sid}/runs/${rid}`)
@@ -538,6 +551,14 @@ test('a deep link keeps the selected run visible across pages in the narrow stri
   await expect(active).toBeInViewport({ ratio: 0.99 })
   await strip.getByRole('button', { name: 'First page' }).click()
   await expect(strip.locator(`a[href$="/${items[0].id}"]`)).toHaveCount(1)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  // The first link remains first on both pages. Only explicit paging should undo manual scrolling.
+  await page.goto(`/sessions/${sid}/runs/${items[0].id}`)
+  await expect(active).toBeInViewport({ ratio: 0.99 })
+  await strip.locator('.run-tabs').evaluate(el => { el.scrollLeft = el.scrollWidth })
+  await expect(active).not.toBeInViewport()
+  await strip.getByRole('button', { name: 'Next page' }).click()
+  await expect(strip.locator(`a[href$="/${older[0].id}"]`)).toHaveCount(1)
   await expect(active).toBeInViewport({ ratio: 0.99 })
 })
 
