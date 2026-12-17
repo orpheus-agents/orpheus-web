@@ -308,7 +308,8 @@
     "hidden": "Address hidden",
     "id": "Request ID",
     "phase": "Phase",
-    "more": "Show earlier requests",
+    "loadFailed": "Could not load requests. Select Show more to try again.",
+    "more": "Show more",
     "outcome": {
       "upstream": "service",
       "denied": "broker denied",

@@ -52,13 +52,13 @@ onUnmounted(() => observer?.disconnect())
 </script>
 
 <template>
-  <div ref="block" class="request-block">
+  <div ref="block" class="request-block" :style="{ '--extra': (render ? 0 : extraHeight) + 'px', '--rows': rows.length }">
     <template v-if="render">
       <details
         v-for="row in rows" :key="row.id" v-memo="[row.id, row.service_code, locale, timeZone, expanded.has(row.id)]"
         class="group border-t border-line" :open="expanded.has(row.id)" @toggle="emit('toggleRow', row.id, ($event.target as HTMLDetailsElement).open)"
       >
-        <summary class="request-grid grid cursor-pointer list-none font-mono text-xs hover:bg-surface-subtle">
+        <summary :data-request-id="row.id" class="request-grid grid cursor-pointer list-none font-mono text-xs hover:bg-surface-subtle">
           <span class="flex min-w-0 items-center gap-3 @2xl:contents">
             <span class="flex items-center gap-1">
               <ChevronRight class="size-3 shrink-0 group-open:rotate-90" aria-hidden="true" />
@@ -88,13 +88,16 @@ onUnmounted(() => observer?.disconnect())
         </div>
       </details>
     </template>
-    <div v-else class="spacer" :style="{ '--extra': extraHeight + 'px', '--rows': rows.length }" />
   </div>
 </template>
 
 <style scoped>
-.request-block { --row-height: 65px; }
-.spacer { height: calc(var(--rows) * var(--row-height) + var(--extra)); }
+/* Reserve space on the persistent element. Replacing a spacer with rows
+   makes WebKit adjust the scroll position by a whole block. */
+.request-block {
+  --row-height: 65px;
+  min-height: calc(var(--rows) * var(--row-height) + var(--extra));
+}
 @container (min-width: 42rem) {
   .request-block { --row-height: 41px; }
 }

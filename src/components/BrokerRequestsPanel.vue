@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, toRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BrokerRequest } from '../api/generated'
 import { useBrokerRequests } from '../composables/useBrokerRequests'
@@ -14,10 +14,11 @@ const { open, service, uuid, invalid, errorsOnly, services, items, cursor, pendi
   updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'))
 
 // A delayed insert must not move a focused row into a different component.
+const blockKey = (id: string) => String(BigInt(id) / 25n)
 const blocks = computed(() => {
   const groups = new Map<string, BrokerRequest[]>()
   for (const row of items.value) {
-    const key = String(BigInt(row.id) / 25n)
+    const key = blockKey(row.id)
     const group = groups.get(key)
     if (group) group.push(row)
     else groups.set(key, [row])
@@ -41,6 +42,19 @@ function leaveBlock(event: FocusEvent) {
   if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest('.request-block'))) {
     focused.value = undefined
   }
+}
+
+function loadMore(event: MouseEvent) {
+  if (pending.value) return
+  const button = event.currentTarget as HTMLButtonElement
+  const keyboard = event.detail === 0
+  more((id) => {
+    // Check focus before Vue removes the button on the final page.
+    if (!keyboard || document.activeElement !== button) return
+    const panel = button.closest('details')
+    focused.value = blockKey(id)
+    void nextTick(() => panel?.querySelector<HTMLElement>(`[data-request-id="${id}"]`)?.focus())
+  })
 }
 
 function toggleRow(id: string, isOpen: boolean) {
@@ -69,9 +83,6 @@ function toggleRow(id: string, isOpen: boolean) {
       <PageState v-else-if="!updatedAt" :loading="pending" :error="error" @retry="refresh" />
       <EmptyState v-else-if="!items.length" :title="t('broker.empty')" />
       <template v-else>
-        <div v-if="cursor" class="border-t border-line p-4 text-center">
-          <button class="button" :disabled="pending" @click="more">{{ t('broker.more') }}</button>
-        </div>
         <div class="request-grid caps hidden text-[11px] text-muted @2xl:grid" aria-hidden="true">
           <span>{{ t('broker.time') }}</span><span>{{ t('broker.service') }}</span>
           <span>{{ t('broker.request') }}</span><span>{{ t('broker.result') }}</span>
@@ -82,6 +93,9 @@ function toggleRow(id: string, isOpen: boolean) {
           :keep-mounted="keepMounted(index)"
           @focusin="focused = key" @focusout="leaveBlock" @toggle-row="toggleRow"
         />
+        <div v-if="cursor" class="border-t border-line p-4 text-center">
+          <button class="button aria-disabled:opacity-50" :aria-disabled="pending" @click="loadMore">{{ t('broker.more') }}</button>
+        </div>
       </template>
     </div>
   </details>

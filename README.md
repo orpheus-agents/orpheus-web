@@ -23,8 +23,9 @@ entry is removed.
 Session and run cards show the service codes selected at each level. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
 Expand **Broker requests** to inspect a run’s HTTP calls, filter by service or
-errors, and copy request IDs for log lookup. New entries appear automatically
-at the bottom. Load earlier requests at the top. Hover over a truncated path
+errors, and copy request IDs for log lookup. The list starts with the first 50 requests.
+Select **Show more** below the list to load the next page. Once you reach the
+last page, new requests appear automatically at the bottom. Hover over a truncated path
 or expand the row to read the full recorded target. Direct calls do not appear here.
 
 English/Russian, light/dark themes.
@@ -136,9 +137,11 @@ contract, code and tests, then deploy the tested core/UI pair together.
 
 An open broker panel keeps polling after the run finishes. In-flight HTTP calls
 can still complete, and concurrent history writes can commit out of ID order.
-Each refresh rechecks loaded pages for missing IDs and displays all loaded
-rows in ascending ID order. Select a known service or enter
-a service UUID to search beyond the pages already loaded.
+Web loads manual pages in ascending ID order. Each refresh rechecks loaded pages
+for missing IDs and keeps the current page boundary until the last page.
+After the last page, refreshes read from the highest ID down and reverse
+the result for display. This bounds each scan even as new requests arrive.
+Select a known service or enter a service UUID to search beyond the pages already loaded.
 
 ```text
 src/api/          generated types, typed HTTP client, streaming SSE transport
@@ -258,6 +261,8 @@ with access to that image. Ordinary branch builds do not publish images.
 make check                         # generation, lint, tests, dead code, vulnerabilities, build
 npx playwright install chromium
 npm run e2e                        # browser fixtures, no backend required
+npx playwright install webkit
+WEBKIT=1 npm run e2e -- -g 'broker|late commit'  # WebKit scrolling and focus
 npm run test:integration            # real pinned core + Postgres + nginx + Keycloak
 ```
 

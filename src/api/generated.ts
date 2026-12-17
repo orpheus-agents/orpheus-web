@@ -525,7 +525,9 @@ export type paths = {
         };
         /**
          * List broker requests for a run
-         * @description List broker requests for a run
+         * @description List broker requests for a run in request ID order. A cursor continues
+         *     from the last returned ID. Concurrent writes can commit out of order.
+         *     Refresh loaded pages from the beginning to include late entries.
          */
         get: operations["list_broker_requests"];
         put?: never;
@@ -3625,6 +3627,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Order by request ID. Keep the order and filters unchanged when passing a cursor. */
+                order?: PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder;
                 cursor?: string;
                 service_id?: string;
                 errors_only?: boolean;
@@ -3977,6 +3981,10 @@ export enum PathsApiV1SessionsGetParametersQueryOrder {
     desc = "desc"
 }
 export enum PathsApiV1SessionsSidRunsGetParametersQueryOrder {
+    asc = "asc",
+    desc = "desc"
+}
+export enum PathsApiV1SessionsSidRunsRidBrokerRequestsGetParametersQueryOrder {
     asc = "asc",
     desc = "desc"
 }

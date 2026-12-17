@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { mockAPI } from './fixtures'
 import { sid, rid, history, limits, llmAccount, run, session, timestamp } from '../src/test/fixtures'
 import { BrokerRequestOutcome, ToolItemType, ToolCallEventType, CompactionItemType, HookResultName, HookResultStatus, HookResultOutput_completeness, AccountLimitItemState, RunStatus, SandboxEventType, SandboxStateState, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window, type Event } from '../src/api/generated'
@@ -574,8 +574,8 @@ for (const locale of ['en', 'ru'] as const) {
         calls++
         const row = { id: '9223372036854775807', service_id: sid, service_code: 'redmine', started_at: timestamp, duration_ms: 184,
           method: 'GET', phase: 'agent', http_status: 403, outcome: BrokerRequestOutcome.upstream, request_target: target }
-        return route.fulfill({ json: { items: [row, { ...row, id: '916', service_id: rid, service_code: null,
-          request_target: null, outcome: BrokerRequestOutcome.denied }], next_cursor: null } })
+        return route.fulfill({ json: { items: [{ ...row, id: '916', service_id: rid, service_code: null,
+          request_target: null, outcome: BrokerRequestOutcome.denied }, row], next_cursor: null } })
       })
       await page.goto(`/sessions/${sid}/runs/${rid}`)
       const title = page.locator('summary', { hasText: locale === 'ru' ? 'Запросы через брокер' : 'Broker requests' })
@@ -610,16 +610,26 @@ function brokerRows(length: number) {
   return Array.from({ length }, (_, i) => ({
     id: String(i + 1), service_id: sid, service_code: 'helpdesk', started_at: timestamp, duration_ms: 10,
     method: 'GET', phase: 'agent', http_status: 200, outcome: BrokerRequestOutcome.upstream, request_target: '/tickets/' + (i + 1),
-  })).reverse()
+  }))
+}
+
+function serveBrokerPages(page: Page, read: () => ReturnType<typeof brokerRows>) {
+  return page.route('**/broker-requests?*', route => {
+    const items = read()
+    const count = items.length
+    const query = new URL(route.request().url()).searchParams
+    const desc = query.get('order') === 'desc'
+    const start = Number(query.get('cursor') ?? 0)
+    const end = Math.min(start + 50, count)
+    const rows = desc ? items.slice(count - end, count - start).reverse() : items.slice(start, end)
+    return route.fulfill({ json: { items: rows, next_cursor: end < count ? String(end) : null } })
+  })
 }
 
 test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
   const items = brokerRows(1000)
   let count = 40
-  await page.route('**/broker-requests?*', route => {
-    const end = Number(new URL(route.request().url()).searchParams.get('cursor') ?? count)
-    return route.fulfill({ json: { items: items.slice(1000 - end, 1050 - end), next_cursor: end > 50 ? String(end - 50) : null } })
-  })
+  await serveBrokerPages(page, () => items.slice(0, count))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
   await title.click()
@@ -646,7 +656,7 @@ test('a late commit preserves keyboard focus on the expanded request', async ({ 
   const items = brokerRows(40)
   let committed = false
   await page.route('**/broker-requests?*', route => route.fulfill({
-    json: { items: committed ? items : items.filter(row => row.id !== '2'), next_cursor: null },
+    json: { items: committed ? items.toReversed() : items.filter(row => row.id !== '2'), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -692,7 +702,7 @@ test('offscreen broker blocks grow with late requests', async ({ page }) => {
   const items = brokerRows(400)
   let committed = false
   await page.route('**/broker-requests?*', route => route.fulfill({
-    json: { items: committed ? items : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
+    json: { items: committed ? items.toReversed() : items.filter(row => Number(row.id) <= 25 || Number(row.id) >= 50), next_cursor: null },
   }))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
@@ -731,4 +741,78 @@ test('expanded broker targets reflow while offscreen', async ({ page }) => {
   expect(wide).toBeLessThan(narrow)
   await block.scrollIntoViewIfNeeded()
   expect(await block.evaluate(el => el.clientHeight)).toBe(wide)
+})
+
+async function openPagedBrokerFeed(page: Page) {
+  const items = brokerRows(135).map(row => ({ ...row, id: String(1229 + Number(row.id)) }))
+  await serveBrokerPages(page, () => items)
+  await page.goto('/sessions/' + sid)
+  const title = page.locator('summary', { hasText: 'Broker requests' })
+  await title.click()
+  return title.locator('..')
+}
+
+test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
+  await page.clock.install()
+  const panel = await openPagedBrokerFeed(page)
+  const more = panel.getByRole('button', { name: 'Show more' })
+  for (const id of [51, 101]) {
+    await more.focus()
+    await more.press('Enter')
+    await expect(panel.locator(`summary:has([title="/tickets/${id}"])`)).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(panel.locator(`summary:has([title="/tickets/${id + 1}"])`)).toBeFocused()
+  }
+  await expect(more).toHaveCount(0)
+  const refreshed = page.waitForResponse('**/broker-requests?order=desc*cursor=100*')
+  await page.clock.fastForward(5000)
+  await refreshed
+  await expect(panel.locator('summary:has([title="/tickets/102"])')).toBeFocused()
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/135')
+})
+
+test('keyboard pagination resumes after a hidden tab interrupts a broker page', async ({ page }) => {
+  const panel = await openPagedBrokerFeed(page)
+  const more = panel.getByRole('button', { name: 'Show more' })
+  await more.click()
+  await expect(panel.locator('[title="/tickets/100"]')).toBeVisible()
+  const visibility = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { value, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+  const interrupted = page.waitForRequest('**/broker-requests?*cursor=100*')
+  await page.route('**/broker-requests?*cursor=100*', async route => {
+    await visibility(true)
+    await route.abort()
+  }, { times: 1 })
+  await more.focus()
+  await more.press('Enter')
+  await interrupted
+  await page.waitForFunction(() => document.hidden)
+  await visibility(false)
+  await expect(panel.locator('summary:has([title="/tickets/101"])')).toBeFocused()
+})
+
+test('scrolling up from the end of the broker feed crosses unmounted blocks', async ({ page }) => {
+  await page.setViewportSize({ width: 1495, height: 820 })
+  const panel = await openPagedBrokerFeed(page)
+  const more = panel.getByRole('button', { name: 'Show more' })
+  await expect(panel.locator('summary [title]').first()).toHaveAttribute('title', '/tickets/1')
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/50')
+  await expect(panel.locator('.request-block + div').getByRole('button', { name: 'Show more' })).toBeVisible()
+  await more.click()
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/100')
+  await more.click()
+  await expect(more).toHaveCount(0)
+  await panel.evaluate(el => el.scrollIntoView({ block: 'end' }))
+  const last = panel.locator('[title="/tickets/135"]')
+  await expect(last).toBeInViewport()
+  await expect(panel.locator('[title="/tickets/30"]')).toHaveCount(0)
+  await page.mouse.move(700, 390)
+  const bottom = await page.evaluate(() => window.scrollY)
+  for (let step = 1; step <= 9; step++) {
+    await page.mouse.wheel(0, -510)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(bottom - step * 500)
+  }
+  await expect(panel.locator('[title="/tickets/30"]')).toBeVisible()
 })
