@@ -613,10 +613,10 @@ function brokerRows(length: number) {
   }))
 }
 
-test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
-  const items = brokerRows(1000)
-  let count = 40
-  await page.route('**/broker-requests?*', route => {
+function serveBrokerPages(page: Page, read: () => ReturnType<typeof brokerRows>) {
+  return page.route('**/broker-requests?*', route => {
+    const items = read()
+    const count = items.length
     const query = new URL(route.request().url()).searchParams
     const desc = query.get('order') === 'desc'
     const start = Number(query.get('cursor') ?? 0)
@@ -624,6 +624,12 @@ test('a live broker feed keeps its place and expanded requests across a burst', 
     const rows = desc ? items.slice(count - end, count - start).reverse() : items.slice(start, end)
     return route.fulfill({ json: { items: rows, next_cursor: end < count ? String(end) : null } })
   })
+}
+
+test('a live broker feed keeps its place and expanded requests across a burst', async ({ page }) => {
+  const items = brokerRows(1000)
+  let count = 40
+  await serveBrokerPages(page, () => items.slice(0, count))
   await page.goto('/sessions/' + sid + '/runs/' + rid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
   await title.click()
@@ -739,15 +745,7 @@ test('expanded broker targets reflow while offscreen', async ({ page }) => {
 
 async function openPagedBrokerFeed(page: Page) {
   const items = brokerRows(135).map(row => ({ ...row, id: String(1229 + Number(row.id)) }))
-  await page.route('**/broker-requests?*', route => {
-    const query = new URL(route.request().url()).searchParams
-    expect(query.get('order')).toBe('asc')
-    const start = Number(query.get('cursor') ?? 0)
-    return route.fulfill({ json: {
-      items: items.slice(start, start + 50),
-      next_cursor: start + 50 < items.length ? String(start + 50) : null,
-    } })
-  })
+  await serveBrokerPages(page, () => items)
   await page.goto('/sessions/' + sid)
   const title = page.locator('summary', { hasText: 'Broker requests' })
   await title.click()
@@ -755,6 +753,7 @@ async function openPagedBrokerFeed(page: Page) {
 }
 
 test('keyboard pagination focuses the first new broker request on every page', async ({ page }) => {
+  await page.clock.install()
   const panel = await openPagedBrokerFeed(page)
   const more = panel.getByRole('button', { name: 'Show more' })
   for (const id of [51, 101]) {
@@ -765,6 +764,11 @@ test('keyboard pagination focuses the first new broker request on every page', a
     await expect(panel.locator(`summary:has([title="/tickets/${id + 1}"])`)).toBeFocused()
   }
   await expect(more).toHaveCount(0)
+  const refreshed = page.waitForResponse('**/broker-requests?order=desc*cursor=100*')
+  await page.clock.fastForward(5000)
+  await refreshed
+  await expect(panel.locator('summary:has([title="/tickets/102"])')).toBeFocused()
+  await expect(panel.locator('summary [title]').last()).toHaveAttribute('title', '/tickets/135')
 })
 
 test('keyboard pagination resumes after a hidden tab interrupts a broker page', async ({ page }) => {
