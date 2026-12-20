@@ -200,15 +200,46 @@ export type paths = {
         };
         /**
          * List configured services
-         * @description Returns the complete catalog sorted by code from local configuration. No provider or credential lookups are performed.
+         * @description Returns the complete catalog sorted by code from the database. No provider or credential lookups are performed.
          */
         get: operations["get_services"];
         put?: never;
-        post?: never;
+        /**
+         * Create a service
+         * @description The service code is immutable. Browser writes require the configured Origin and X-Orpheus-CSRF header set to 1. The credentials map returns role-to-environment assignments. Only secrets are write-only.
+         */
+        post: operations["create_service"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read a registered service */
+        get: operations["get_service"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an Orpheus catalog record
+         * @description Selected codes remain available in session and run history. Browser writes require Origin and X-Orpheus-CSRF.
+         */
+        delete: operations["delete_service"];
+        options?: never;
+        head?: never;
+        /**
+         * Update service settings or credentials
+         * @description Maps replace previous assignments. Secrets update individual fields. Clear broker when switching to direct. Browser writes require Origin and X-Orpheus-CSRF.
+         */
+        patch: operations["update_service"];
         trace?: never;
     };
     "/api/v1/accounts/limits": {
@@ -741,12 +772,97 @@ export type components = {
         };
         /** @description Unique service codes. Order is insignificant on input. Admission rejects unknown codes. Responses return sorted selections. */
         ServiceCodes: string[];
+        ServiceRef: {
+            code: string;
+            /**
+             * Format: uuid
+             * @description Catalog ID at admission if still available.
+             */
+            id: string | null;
+        };
+        ServiceBroker: {
+            /** @enum {string} */
+            auth: ServiceBrokerAuth;
+            header?: string;
+        } | null;
         Service: {
             code: string;
             name: string;
             description: string;
-            /** @description Sorted destination variable names supplied by this service to the client. */
+            /** @enum {string} */
+            delivery: ServiceDelivery;
+            broker: components["schemas"]["ServiceBroker"];
+            /** Format: uuid */
+            id: string;
+            /** @description Sorted client environment variable names. */
             env_names: string[];
+        };
+        ServiceDetails: {
+            code: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            delivery: ServiceDetailsDelivery;
+            broker: components["schemas"]["ServiceBroker"];
+            /** Format: uuid */
+            id: string;
+            /** @description Sorted client environment variable names. */
+            env_names: string[];
+            endpoint: string;
+            environment: {
+                [key: string]: string | {
+                    /** @enum {string} */
+                    from: ServiceDetailsEnvironmentOneOf1From;
+                };
+            };
+            credentials: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateService: {
+            code: string;
+            name: string;
+            description: string;
+            /** @enum {string} */
+            delivery: CreateServiceDelivery;
+            broker?: components["schemas"]["ServiceBroker"];
+            endpoint: string;
+            environment: {
+                [key: string]: string | {
+                    /** @enum {string} */
+                    from: CreateServiceEnvironmentOneOf1From;
+                };
+            };
+            credentials?: {
+                [key: string]: string;
+            };
+            secrets?: {
+                [key: string]: string;
+            };
+        };
+        UpdateService: {
+            name?: string;
+            description?: string;
+            /** @enum {string} */
+            delivery?: UpdateServiceDelivery;
+            broker?: components["schemas"]["ServiceBroker"];
+            endpoint?: string;
+            environment?: {
+                [key: string]: string | {
+                    /** @enum {string} */
+                    from: UpdateServiceEnvironmentOneOf1From;
+                };
+            };
+            credentials?: {
+                [key: string]: string;
+            };
+            secrets?: {
+                [key: string]: string;
+            };
         };
         Services: {
             items: components["schemas"]["Service"][];
@@ -1285,7 +1401,7 @@ export type components = {
             harness_env_names: string[] | null;
             /** @description Sorted names of explicit variables supplied for this run; values are never returned. */
             env_names: string[];
-            services: components["schemas"]["ServiceCodes"];
+            services: components["schemas"]["ServiceRef"][];
             /** @description Sorted worker variable names explicitly requested for this run. */
             env_from: string[];
             /** @description Input snapshot version supplied when the run was accepted. Opaque identifier, 1–256 UTF-8 bytes; no NUL or whitespace-only value. Compared exactly, without normalization. */
@@ -1350,7 +1466,7 @@ export type components = {
         };
         /** SandboxConfiguration */
         SandboxConfiguration: {
-            services: components["schemas"]["ServiceCodes"];
+            services: components["schemas"]["ServiceRef"][];
             /**
              * Env From
              * @description Sorted worker variable names explicitly requested for the session.
@@ -1622,7 +1738,12 @@ export type Templates = components['schemas']['Templates'];
 export type CreateTemplate = components['schemas']['CreateTemplate'];
 export type UpdateTemplate = components['schemas']['UpdateTemplate'];
 export type ServiceCodes = components['schemas']['ServiceCodes'];
+export type ServiceRef = components['schemas']['ServiceRef'];
+export type ServiceBroker = components['schemas']['ServiceBroker'];
 export type Service = components['schemas']['Service'];
+export type ServiceDetails = components['schemas']['ServiceDetails'];
+export type CreateService = components['schemas']['CreateService'];
+export type UpdateService = components['schemas']['UpdateService'];
 export type Services = components['schemas']['Services'];
 export type AccountLimitWindow = components['schemas']['AccountLimitWindow'];
 export type AccountLimitBucket = components['schemas']['AccountLimitBucket'];
@@ -2339,8 +2460,136 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Authentication temporarily unavailable */
+            /** @description Authentication or service catalog storage temporarily unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateService"];
+            };
+        };
+        responses: {
+            /** @description Registered service */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDetails"];
+                };
+            };
+            /** @description Invalid input (422), unauthorized (401), forbidden browser origin (403), missing record (404), duplicate (409), or unavailable provider/storage (503). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Registered service */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDetails"];
+                };
+            };
+            /** @description Invalid input (422), unauthorized (401), forbidden browser origin (403), missing record (404), duplicate (409), or unavailable provider/storage (503). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input (422), unauthorized (401), forbidden browser origin (403), missing record (404), duplicate (409), or unavailable provider/storage (503). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateService"];
+            };
+        };
+        responses: {
+            /** @description Updated service */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceDetails"];
+                };
+            };
+            /** @description Invalid input (422), unauthorized (401), forbidden browser origin (403), missing record (404), duplicate (409), or unavailable provider/storage (503). */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4036,6 +4285,39 @@ export enum CreateLLMAccountHarness {
 export enum CreateLLMAccountAuth_mode {
     account = "account",
     api_key = "api_key"
+}
+export enum ServiceBrokerAuth {
+    bearer = "bearer",
+    basic = "basic",
+    header = "header"
+}
+export enum ServiceDelivery {
+    direct = "direct",
+    broker = "broker"
+}
+export enum ServiceDetailsDelivery {
+    direct = "direct",
+    broker = "broker"
+}
+export enum ServiceDetailsEnvironmentOneOf1From {
+    endpoint = "endpoint",
+    endpoint_host = "endpoint.host"
+}
+export enum CreateServiceDelivery {
+    direct = "direct",
+    broker = "broker"
+}
+export enum CreateServiceEnvironmentOneOf1From {
+    endpoint = "endpoint",
+    endpoint_host = "endpoint.host"
+}
+export enum UpdateServiceDelivery {
+    direct = "direct",
+    broker = "broker"
+}
+export enum UpdateServiceEnvironmentOneOf1From {
+    endpoint = "endpoint",
+    endpoint_host = "endpoint.host"
 }
 export enum AccountLimitItemState {
     unknown = "unknown",

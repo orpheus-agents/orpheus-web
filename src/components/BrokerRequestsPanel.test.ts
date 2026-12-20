@@ -265,3 +265,12 @@ it.each([
   expect(summary.get('.' + color).text()).toBe(method)
   expect(summary.get('[title="/tickets/1"]').text()).toBe('/tickets/1')
 })
+
+it('distinguishes different IDs for a reused service code', async () => {
+  const result = await page(['1', '2']).json()
+  result.items[1].service_id = rid
+  fetcher.mockResolvedValueOnce(Response.json(result))
+  await toggle(true)
+  expect(panel.get(`option[value="${sid}"]`).text()).toBe(`helpdesk · ${sid}`)
+  expect(panel.get(`option[value="${rid}"]`).text()).toBe(`helpdesk · ${rid}`)
+})

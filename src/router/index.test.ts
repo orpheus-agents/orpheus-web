@@ -20,7 +20,7 @@ it('builds the header and section menus from the routes', () => {
   expect(navigation).toEqual([
     { name: 'analytics', children: [] },
     { name: 'sessions', children: [] },
-    { name: 'settings', children: ['accounts', 'profiles', 'templates'] },
+    { name: 'settings', children: ['accounts', 'profiles', 'templates', 'services'] },
   ])
 })
 

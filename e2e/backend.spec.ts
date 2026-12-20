@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { checkServices } from './serviceFlow'
 import { checkLLMCatalog, checkOpenCodeAccount } from './catalogFlow'
 import { AnalyticsOverviewBucket, ErrorDetailCode, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window } from '../src/api/generated'
 const saml = !!process.env.INTEGRATION_SAML
@@ -152,6 +153,7 @@ test('production nginx, pinned core and browser auth work together', async ({ pa
   const accountLimits = await page.request.get('/api/v1/accounts/limits')
   expect(accountLimits.status()).toBe(200)
   expect((await accountLimits.json()).items[0].reset_credits_available).toBeNull()
+  await checkServices(page)
   await checkTemplates(page, baseURL!)
   await checkLLMCatalog(page)
   await checkOpenCodeAccount(page)

@@ -50,6 +50,7 @@ services:
     environment:
       DATABASE_URL: postgres://orpheus:fixture-password@db:5432/orpheus
       PUBLIC_API_KEYS: '["integration-only-key"]'
+      BROKER_ENCRYPTION_KEY: Zml4dHVyZS1icm9rZXItcGFkZGluZy1vbmx5LTAwMDA=
       ENV_ENCRYPTION_KEY: Zm9yLWxvY2FsLWRldmVsb3BtZW50LW9ubHktMzJieXQ=
       ORPHEUS_CONFIG_FILE: /etc/orpheus/config.toml
       ORPHEUS_BROWSER_AUTH: anonymous

@@ -47,7 +47,7 @@ for (const locale of ['en', 'ru'] as const) {
       await page.addInitScript((value) => localStorage.setItem('orpheus_locale', value), locale)
       await page.emulateMedia({ colorScheme: theme })
       const saved = session()
-      saved.configuration.sandbox.services = ['removed-service']
+      saved.configuration.sandbox.services = [{ code: 'removed-service', id: null }]
       const harnessNames = [
         'ARTIFACTS_ACCESS_KEY_ID', 'ARTIFACTS_BUCKET', 'ARTIFACTS_ENDPOINT_URL', 'ARTIFACTS_PUBLIC_BASE_URL',
         'ARTIFACTS_REGION', 'ARTIFACTS_SECRET_ACCESS_KEY', 'GH_HOST', 'GH_TOKEN', 'GITLAB_HOST', 'GITLAB_TOKEN',
@@ -56,7 +56,7 @@ for (const locale of ['en', 'ru'] as const) {
       await page.route(`**/api/v1/sessions/${sid}`, (route) => route.fulfill({ json: saved }))
       const currentRun = run({
         status: RunStatus.completed, finished_at: '2026-09-25T06:02:14Z',
-        services: ['registry'], harness_env_names: harnessNames, hooks: [{
+        services: [{ code: 'registry', id: '99999999-9999-4999-8999-999999999999' }], harness_env_names: harnessNames, hooks: [{
           id: rid, name: HookResultName.before_run, status: HookResultStatus.completed, env_names: ['HOOK_TOKEN'],
           started_at: timestamp, deadline_at: null, finished_at: timestamp, exit_code: 0, signal: null,
           output: null, output_completeness: HookResultOutput_completeness.complete, truncation_reason: null, error: null,
@@ -78,7 +78,8 @@ for (const locale of ['en', 'ru'] as const) {
       const hooks = locale === 'en' ? 'Hook services' : 'Сервисы хуков'
       await expect(sessionCard.getByText('removed-service', { exact: true })).toBeVisible()
       await expect(sessionCard.getByText('registry', { exact: true })).toHaveCount(0)
-      await expect(runCard.getByText('registry', { exact: true })).toBeVisible()
+      await expect(runCard.getByRole('link', { name: 'registry' })).toHaveAttribute('href', '/settings/services/99999999-9999-4999-8999-999999999999')
+      await expect(sessionCard.getByRole('link', { name: 'removed-service' })).toHaveCount(0)
       const harnessSummary = runCard.locator('summary', { hasText: locale === 'en' ? 'Harness environment' : 'ENV харнеса' })
       const harnessName = runCard.getByText('REDMINE_HOST', { exact: true })
       await expect(harnessSummary).toContainText(String(harnessNames.length))
