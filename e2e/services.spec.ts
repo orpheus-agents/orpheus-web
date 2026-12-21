@@ -68,3 +68,32 @@ test('keeps secrets out of errors, associates a bad secret with its row and hand
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete service' }).click()
   await expect(page.getByText('Service not found')).toBeVisible()
 })
+
+test('keeps unsaved direct credentials across a Basic preview and submits multiline values intact', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { NOTES: 'one\ntwo' },
+    credentials: { username: 'USER', password: 'PASSWORD', key: 'PEM' }, env_names: ['NOTES', 'PASSWORD', 'PEM', 'USER'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const value = page.getByLabel('Value', { exact: true })
+  await expect(value).toHaveValue('one\ntwo')
+  await value.fill('three\nfour')
+  await page.getByRole('button', { name: 'Replace' }).last().click()
+  const key = 'fixture\nmultiline\n'
+  await page.getByLabel('Secret', { exact: true }).evaluate((input, key) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', key)
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, key)
+  await delivery.selectOption(Delivery.broker)
+  await page.getByRole('combobox', { name: 'Broker authentication' }).selectOption(Auth.basic)
+  await expect(page.getByLabel('Field', { exact: true })).toHaveCount(2)
+  await delivery.selectOption(Delivery.direct)
+  await expect(page.getByText('Multiline secret entered')).toBeVisible()
+  const patch = page.waitForRequest(r => r.method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await patch).postDataJSON()).toEqual({ environment: { NOTES: 'three\nfour' }, secrets: { key } })
+})

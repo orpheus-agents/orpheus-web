@@ -8,6 +8,13 @@ const form = defineModel<ServiceDraft>({ required: true })
 defineProps<{ record?: ServiceDetails; basic: boolean; errors: Set<string> }>()
 const { t } = useI18n()
 const sources = ['endpoint', 'endpoint_host', 'literal'] as const
+function pasteSecret(event: ClipboardEvent, row: ReturnType<typeof credential>) {
+  const text = event.clipboardData?.getData('text/plain')
+  if (!text || !/[\r\n]/.test(text)) return
+  event.preventDefault()
+  const input = event.target as HTMLInputElement
+  row.value = row.value.slice(0, input.selectionStart ?? 0) + text + row.value.slice(input.selectionEnd ?? row.value.length)
+}
 </script>
 <template>
   <section class="panel space-y-4 p-5">
@@ -26,7 +33,7 @@ const sources = ['endpoint', 'endpoint_host', 'literal'] as const
       </label>
       <label v-if="row.source === 'literal'">
         <span class="field-label">{{ t('services.value') }}</span>
-        <input v-model="row.value" class="field font-mono">
+        <textarea v-model="row.value" rows="2" class="field font-mono" />
       </label>
       <button
         type="button" class="icon-button justify-self-end sm:col-start-4 sm:mt-6"
@@ -61,9 +68,14 @@ const sources = ['endpoint', 'endpoint_host', 'literal'] as const
           </div>
         </template>
         <template v-else>
-          <label>
+          <div v-if="/[\r\n]/.test(row.value)" class="flex flex-col items-start">
             <span class="field-label">{{ t('services.secret') }}</span>
-            <input v-model="row.value" type="password" class="field font-mono" autocomplete="new-password" required>
+            <span class="text-sm">{{ t('services.multiline') }}</span>
+            <button type="button" class="text-sm text-accent-ink hover:underline" @click="row.value = ''">{{ t('services.clear') }}</button>
+          </div>
+          <label v-else>
+            <span class="field-label">{{ t('services.secret') }}</span>
+            <input v-model="row.value" type="password" class="field font-mono" autocomplete="new-password" required @paste="pasteSecret($event, row)">
           </label>
           <button v-if="row.replacing" type="button" class="mt-2 text-sm text-accent-ink hover:underline" @click="row.value = ''; row.replacing = false">
             {{ t('services.cancelReplace') }}

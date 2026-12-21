@@ -26,14 +26,21 @@ export function useServiceEditor(id: string | undefined) {
     return current && patch && (patch.endpoint !== undefined || patch.delivery || patch.broker || patch.credentials || patch.environment)
       && form.value.credentials.some(row => !row.replacing && Object.hasOwn(current.credentials, row.field))
   })
+  let regular: typeof form.value.credentials | undefined
   watch(basic, active => {
     if (active) {
       const current = form.value.credentials
+      regular = current
       form.value.credentials = ['username', 'password'].map(field => current.find(item => item.field === field)
         ?? credential(field, record.value?.credentials[field]))
+    } else if (regular) {
+      form.value.credentials = regular
+      regular = undefined
     }
-  })
+  }, { flush: 'sync' })
   function reset() {
+    for (const row of regular ?? []) row.value = ''
+    regular = undefined
     for (const row of form.value.credentials) row.value = ''
     form.value = draft(record.value)
     errors.value.clear()

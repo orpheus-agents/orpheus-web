@@ -229,8 +229,8 @@ Configure browser access **in the core**, not in this image:
 
 | Core mode | UI behavior |
 | --- | --- |
-| `anonymous` | Open data and template management immediately; suitable for an isolated local stack |
-| `saml` | Navigate to `/auth/login`, complete SSO and return to the original local path |
+| `anonymous` | Anyone with access can edit settings, including services. Use only in an isolated trusted environment |
+| `saml` | Sign in at `/auth/login` and return to the original local path. All signed-in users can edit services |
 | `api_only` | Explain that browser access has not been configured |
 
 Browser writes require `ORPHEUS_PUBLIC_URL` to match the exact **UI origin** in
