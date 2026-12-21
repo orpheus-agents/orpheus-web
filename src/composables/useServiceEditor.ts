@@ -1,4 +1,4 @@
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, get, send } from '../api/client'
@@ -28,6 +28,14 @@ export function useServiceEditor(id: string | undefined) {
     if (!basic.value) return current
     const credentials = basicOnly.value.map(row => current.credentials.find(item => item.field === row.field) ?? row)
     return { ...current, credentials }
+  })
+  watch([
+    () => form.value.environment.length, () => form.value.credentials.length,
+    () => form.value.delivery, () => form.value.auth,
+  ], () => {
+    for (const key of errors.value) {
+      if (['environment', 'credentials', 'secrets', 'broker'].includes(key.split('.')[0])) errors.value.delete(key)
+    }
   })
   const changes = computed(() => record.value && servicePatch(active.value, record.value))
   const redirected = computed(() => {

@@ -14,6 +14,12 @@ const { t } = useI18n()
 const { record, form, active, basic, errors, changes, redirected, pending, error, missing, load, reset, submit, remove } = useServiceEditor(props.id)
 const asking = ref(false)
 const cancelButton = ref<HTMLButtonElement>()
+const deleteButton = ref<HTMLButtonElement>()
+async function dismiss() {
+  asking.value = false
+  await nextTick()
+  deleteButton.value?.focus()
+}
 async function ask() {
   asking.value = true
   await nextTick()
@@ -87,7 +93,7 @@ async function ask() {
             <button type="submit" class="button-primary" :disabled="changes && !Object.keys(changes).length">{{ t(id ? 'services.save' : 'services.add') }}</button>
             <button v-if="id" type="button" class="button" @click="reset">{{ t('services.reset') }}</button>
             <RouterLink v-else class="button" :to="{ name: 'services' }">{{ t('services.cancel') }}</RouterLink>
-            <button v-if="id && !asking" type="button" class="button-danger ml-auto" @click="ask">{{ t('services.delete') }}</button>
+            <button v-if="id && !asking" ref="deleteButton" type="button" class="button-danger ml-auto" @click="ask">{{ t('services.delete') }}</button>
           </div>
         </fieldset>
       </form>
@@ -97,7 +103,7 @@ async function ask() {
         <p v-if="record?.delivery === ServiceDetailsDelivery.broker" class="text-sm text-danger-ink">{{ t('services.interrupt') }}</p>
         <div class="flex flex-wrap gap-3">
           <button class="button-danger" :disabled="pending" @click="remove">{{ t('services.delete') }}</button>
-          <button ref="cancelButton" class="button" :disabled="pending" @click="asking = false">{{ t('services.cancel') }}</button>
+          <button ref="cancelButton" class="button" :disabled="pending" @click="dismiss">{{ t('services.cancel') }}</button>
         </div>
       </section>
     </template>
