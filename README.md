@@ -14,13 +14,14 @@ Vue 3, TypeScript, Vite and Tailwind CSS 4 through `@tailwindcss/vite`.
 
 - **Analytics:** active sessions, runs, token totals with cached input and reasoning breakdown, runtime, activity charts for periods up to a year and rankings by namespace.
 - **Sessions:** current and past sessions, namespace, profile and model filters, cursor pagination, run details, messages, tool calls, context compactions, hooks and sandbox state. Session details show whether only one run is allowed or the session can continue. Sandbox cleanup state and errors remain separate from the run result.
-- **Settings:** [LLM accounts, provider limits and model profiles](docs/llm-catalog.md), plus the [sandbox template catalog](docs/templates.md).
+- **Settings:** [LLM accounts, provider limits and model profiles](docs/llm-catalog.md), [sandbox templates](docs/templates.md) and [services](docs/services.md).
 
 Profile and template names show current descriptions on hover or keyboard focus.
 Catalog failures do not block session data; stored names remain visible when an
 entry is removed.
 
-Session and run cards show the service codes selected at each level. Run details
+Session and run cards show the service codes selected at each level.
+Codes with a recorded service ID link to that service. Run details
 show the ENV names passed to the harness and to each hook with a confirmed start.
 Runs are tabs next to the run panel; the panel switches between the run’s
 **Conversation** and **Broker** requests, both updating live.
@@ -228,8 +229,8 @@ Configure browser access **in the core**, not in this image:
 
 | Core mode | UI behavior |
 | --- | --- |
-| `anonymous` | Open data and template management immediately; suitable for an isolated local stack |
-| `saml` | Navigate to `/auth/login`, complete SSO and return to the original local path |
+| `anonymous` | Anyone with access can edit settings, including services. Use only in an isolated trusted environment |
+| `saml` | Sign in at `/auth/login` and return to the original local path. All signed-in users can edit services |
 | `api_only` | Explain that browser access has not been configured |
 
 Browser writes require `ORPHEUS_PUBLIC_URL` to match the exact **UI origin** in

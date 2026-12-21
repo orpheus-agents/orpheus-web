@@ -23,7 +23,7 @@ it('selects the section of the current screen and shows its menu', async () => {
   expect(items[2].classes()).toContain('selected')
   expect(items[2].attributes('href')).toBe('/settings/llm-accounts?view=all')
   const sub = menu('Settings').findAll('a')
-  expect(sub.map((item) => item.text())).toEqual(['LLM accounts', 'Profiles', 'Templates'])
+  expect(sub.map((item) => item.text())).toEqual(['LLM accounts', 'Profiles', 'Templates', 'Services'])
   expect(sub[1].classes()).not.toContain('selected')
   expect(sub[1].attributes('aria-current')).toBeUndefined()
   expect(sub[0].classes()).toContain('selected')

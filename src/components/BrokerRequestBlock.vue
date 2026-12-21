@@ -84,6 +84,7 @@ onUnmounted(() => observer?.disconnect())
           <p class="break-all font-code">{{ row.request_target ?? t('broker.hidden') }}</p>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-muted">
             <span class="flex min-w-0 items-center gap-2"><span class="break-all">{{ t('broker.id') }} {{ row.id }}</span><CopyButton v-if="expanded.has(row.id)" :value="row.id" /></span>
+            <span class="break-all">{{ t('broker.serviceId') }} {{ row.service_id }}</span>
             <span>{{ t('broker.phase') }} {{ row.phase }}</span>
             <time v-if="expanded.has(row.id)" :datetime="row.started_at">{{ formatRequestTime(row.started_at, locale, timeZone, true) }}</time>
           </div>

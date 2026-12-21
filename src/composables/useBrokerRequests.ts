@@ -12,7 +12,12 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const invalid = computed(() => service.value === 'custom'
     && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uuid.value))
   const errorsOnly = ref(false)
-  const services = ref(new Map<string, string>())
+  const codes = ref(new Map<string, string>())
+  const services = computed(() => {
+    const counts = new Map<string, number>()
+    for (const code of codes.value.values()) counts.set(code, (counts.get(code) ?? 0) + 1)
+    return Array.from(codes.value, ([id, code]) => [id, counts.get(code) === 1 ? code : `${code} · ${id}`] as const)
+  })
   const items = shallowRef<BrokerRequest[]>([])
   const cursor = ref<string | null>(null)
   const pending = ref(false)
@@ -67,7 +72,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
         }
         items.value = rows
       }
-      for (const row of rows) services.value.set(row.service_id, row.service_code ?? row.service_id)
+      for (const row of rows) codes.value.set(row.service_id, row.service_code ?? row.service_id)
       updatedAt.value = new Date().toISOString()
       stale.value = false
       error.value = null

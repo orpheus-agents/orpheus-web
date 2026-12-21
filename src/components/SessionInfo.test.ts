@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { RunStatus, SandboxStateState } from '../api/generated'
 import { session } from '../test/fixtures'
 import { createTestI18n } from '../test/i18n'
@@ -16,7 +16,7 @@ it.each([
 ] as const)('shows the session policy for $locale, multiple=$multiple', ({ locale, multiple, title, label }) => {
   wrapper = mount(SessionInfo, {
     props: { session: session({ allow_multiple_runs: multiple }) },
-    global: { plugins: [createTestI18n(locale)], stubs: { CopyButton: true } },
+    global: { plugins: [createTestI18n(locale)], stubs: { CopyButton: true, RouterLink: RouterLinkStub } },
   })
   const mode = wrapper.findAll('dt').find((term) => term.text() === title)
   expect(mode?.element.nextElementSibling?.textContent).toBe(label)
@@ -24,12 +24,13 @@ it.each([
 
 it('lists accepted services as one configuration row', async () => {
   const data = session()
-  wrapper = mount(SessionInfo, { props: { session: data }, global: { plugins: [createTestI18n('en')], stubs: { CopyButton: true } } })
+  wrapper = mount(SessionInfo, { props: { session: data }, global: { plugins: [createTestI18n('en')], stubs: { CopyButton: true, RouterLink: RouterLinkStub } } })
   const row = () => wrapper.findAll('dt').find((term) => term.text() === 'Services')?.element.nextElementSibling
   expect(row()?.textContent).toBe('Not selected')
-  data.configuration.sandbox.services = ['gitlab-registry', 'removed-service']
+  data.configuration.sandbox.services = [{ code: 'gitlab-registry', id: 'listed' }, { code: 'removed-service', id: null }]
   await wrapper.setProps({ session: { ...data } })
   expect(row()?.textContent).toBe('gitlab-registry,removed-service')
+  expect(row()?.querySelector('a')?.textContent).toBe('gitlab-registry')
 })
 
 it('retains the single-run mode while sandbox deletion fails and then completes', async () => {
@@ -38,7 +39,7 @@ it('retains the single-run mode while sandbox deletion fails and then completes'
   data.sandbox.error = { code: 'sandbox_delete_failed', message: 'Deletion will be retried', phase: null, details: [] }
   wrapper = mount(SessionInfo, {
     props: { session: data },
-    global: { plugins: [createTestI18n('en')], stubs: { CopyButton: true } },
+    global: { plugins: [createTestI18n('en')], stubs: { CopyButton: true, RouterLink: RouterLinkStub } },
   })
   expect(wrapper.text()).toContain('Single run')
   expect(wrapper.text()).toContain('Deleting')

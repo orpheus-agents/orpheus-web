@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test'
+import { mockAPI } from './fixtures'
+import { sid, timestamp } from '../src/test/fixtures'
+import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth, ServiceDetailsDelivery, type ServiceDetails } from '../src/api/generated'
+
+test.beforeEach(async ({ page }) => { await mockAPI(page) })
+
+for (const mode of [Delivery.direct, Auth.header, Auth.bearer]) {
+  test(`creates a service with ${mode} delivery and opens its card`, async ({ page }) => {
+    const direct = mode === Delivery.direct
+    const delivery = direct ? Delivery.direct : Delivery.broker
+    const broker = direct ? null : mode === Auth.header ? { auth: mode, header: 'X-Reports-Key' } : { auth: mode }
+    const settings = { code: 'reports', name: 'Reports', description: 'Read reports', delivery, broker,
+      endpoint: 'https://reports.test/v1', environment: { REPORTS_URL: { from: 'endpoint' } }, credentials: { key: 'REPORTS_TOKEN' } }
+    const result = { ...settings, id: sid, created_at: timestamp, updated_at: timestamp, env_names: ['REPORTS_TOKEN', 'REPORTS_URL'] }
+    await page.route('**/api/v1/services', async route => {
+      expect(route.request().postDataJSON()).toEqual({ ...settings, secrets: { key: 'local-example' } })
+      await route.fulfill({ json: result, status: 201 })
+    })
+    await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: result }))
+    await page.goto('/settings/services/new')
+    const field = (name: string) => page.getByLabel(name, { exact: true })
+    await field('Name').fill(settings.name)
+    await field('Code').fill(settings.code)
+    await field('Description').fill(settings.description)
+    await field('Service URL').fill(settings.endpoint)
+    await field('ENV name').fill('REPORTS_URL')
+    if (!direct) {
+      await page.getByRole('combobox', { name: 'Delivery' }).selectOption(delivery)
+      await page.getByRole('combobox', { name: 'Broker authentication' }).selectOption(mode)
+      if (mode === Auth.header) await field('Header name').fill('X-Reports-Key')
+    }
+    await page.getByRole('button', { name: 'Add credential' }).click()
+    await field('Field').fill('key')
+    await field('ENV name').last().fill('REPORTS_TOKEN')
+    await field('Secret').fill('local-example')
+    await page.getByRole('button', { name: 'Add service' }).click()
+    await expect(page).toHaveURL(new RegExp('/settings/services/' + sid))
+    await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible()
+    await expect(page.locator('input[type=password]')).toHaveCount(0)
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href]))).not.toContain('local-example')
+  })
+}
+
+test('keeps secrets out of errors, associates a bad secret with its row and handles deletion', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { REGION: 'eu' },
+    credentials: { user: 'REPORTS_USER', key: 'REPORTS_KEY' }, env_names: ['REGION', 'REPORTS_KEY', 'REPORTS_USER'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => {
+    const method = route.request().method()
+    if (method === 'GET') return route.fulfill({ json: details })
+    if (method === 'DELETE') return route.fulfill({ status: 404, json: { error: { code: 'service_not_found' } } })
+    return route.fulfill({ status: 422, json: { error: { code: 'validation_error', message: 'never-render-this', details: [{ path: ['body', 'secrets', 'key'], code: 'invalid_value' }] } } })
+  })
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/settings/services/' + sid)
+  await page.getByRole('button', { name: 'Replace' }).last().click()
+  await page.getByLabel('Secret', { exact: true }).fill('invalid-test')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.locator('form [role=alert]')).toContainText('Check the secret')
+  await expect(page.locator('body')).not.toContainText('never-render-this')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: 'Remove credential 1' }).click()
+  await expect(page.locator('form [role=alert]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  const trigger = page.getByRole('button', { name: 'Delete service' })
+  await trigger.press('Enter')
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete service' }).click()
+  await expect(page.getByText('Service not found')).toBeVisible()
+})
+
+test('keeps unsaved direct credentials across a Basic preview and submits multiline values intact', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { NOTES: 'one\r\ntwo' },
+    credentials: { username: 'USER', password: 'PASSWORD', key: 'PEM' }, env_names: ['NOTES', 'PASSWORD', 'PEM', 'USER'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const value = page.getByLabel('Value', { exact: true })
+  await expect(value).toHaveValue('one\ntwo')
+  await value.fill('three\nfour')
+  await page.getByRole('button', { name: 'Replace' }).last().click()
+  const key = 'fixture\nmultiline\n'
+  await page.getByLabel('Secret', { exact: true }).evaluate((input, key) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', key)
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, key)
+  await delivery.selectOption(Delivery.broker)
+  await page.getByRole('combobox', { name: 'Broker authentication' }).selectOption(Auth.basic)
+  await expect(page.getByLabel('Field', { exact: true })).toHaveCount(2)
+  await delivery.selectOption(Delivery.direct)
+  await expect(page.getByText('Multiline secret entered')).toBeVisible()
+  const patch = page.waitForRequest(r => r.method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await patch).postDataJSON()).toEqual({ environment: { NOTES: 'three\r\nfour' }, secrets: { key } })
+})
+
+test('retains the Basic draft while previewing Bearer and clears it on exit', async ({ page }) => {
+  await page.goto('/settings/services/new')
+  const auth = page.getByRole('combobox', { name: 'Broker authentication' })
+  const username = page.getByLabel('ENV name', { exact: true }).nth(1)
+  const secret = page.getByLabel('Secret', { exact: true }).first()
+  await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.broker)
+  await auth.selectOption(Auth.basic)
+  await username.fill('LOGIN')
+  await secret.fill('fixture-login')
+  await auth.selectOption(Auth.bearer)
+  await expect(secret).toHaveCount(0)
+  await auth.selectOption(Auth.basic)
+  await expect(username).toHaveValue('LOGIN')
+  await expect(secret).toHaveValue('fixture-login')
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.broker)
+  await auth.selectOption(Auth.basic)
+  await expect(secret).toHaveValue('')
+})

@@ -1,0 +1,34 @@
+# Services
+
+Open **Settings → Services** to search database records by name or code.
+Use **Add service** to register an endpoint. Workflows select a service by its
+code, which stays fixed after creation.
+
+Map each public ENV name to the endpoint, its host or a literal. For a secret,
+enter a field name, the ENV name expected by the client and the value. In direct
+mode the process receives the original credentials. In broker mode choose Bearer,
+a custom HTTP header or Basic. The process receives the broker address and a
+token. Basic uses the username and password fields.
+
+Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
+Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
+
+Paste a multiline secret into the password field. The form confirms the paste
+and hides the value. Use **Clear** to enter it again.
+
+Saved secrets never appear in the form. Select **Replace** next to one field
+to rotate it independently. Check the destination before saving changes to the
+endpoint, delivery or mappings. A saved key can be sent to a new destination or
+passed directly to a process. Every SAML user can edit services. Restrict access to the
+SAML application to trusted operators or enforce write permissions at the
+ingress. Anonymous mode allows anyone with access to edit settings. Reserve it
+for isolated, trusted environments.
+
+Session and run details link each code to the service recorded when the selection
+was saved. A code without a link has no surviving database reference. Recreating
+a code does not reconnect old records. A running process keeps its environment. Deleting a broker service immediately
+invalidates access for running clients, even if the same code exists in TOML.
+
+The list excludes services defined only in TOML. A database record takes
+precedence at launch. Deleting it can reactivate a TOML definition with the same
+code. Check workflows and scheduled tasks before deleting a service.
