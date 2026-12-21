@@ -72,7 +72,7 @@ test('keeps secrets out of errors, associates a bad secret with its row and hand
 test('keeps unsaved direct credentials across a Basic preview and submits multiline values intact', async ({ page }) => {
   const details: ServiceDetails = {
     code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',
-    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { NOTES: 'one\ntwo' },
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { NOTES: 'one\r\ntwo' },
     credentials: { username: 'USER', password: 'PASSWORD', key: 'PEM' }, env_names: ['NOTES', 'PASSWORD', 'PEM', 'USER'], broker: null,
   }
   await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
@@ -95,5 +95,25 @@ test('keeps unsaved direct credentials across a Basic preview and submits multil
   await expect(page.getByText('Multiline secret entered')).toBeVisible()
   const patch = page.waitForRequest(r => r.method() === 'PATCH')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  expect((await patch).postDataJSON()).toEqual({ environment: { NOTES: 'three\nfour' }, secrets: { key } })
+  expect((await patch).postDataJSON()).toEqual({ environment: { NOTES: 'three\r\nfour' }, secrets: { key } })
+})
+
+test('retains the Basic draft while previewing Bearer and clears it on exit', async ({ page }) => {
+  await page.goto('/settings/services/new')
+  const auth = page.getByRole('combobox', { name: 'Broker authentication' })
+  const username = page.getByLabel('ENV name', { exact: true }).nth(1)
+  const secret = page.getByLabel('Secret', { exact: true }).first()
+  await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.broker)
+  await auth.selectOption(Auth.basic)
+  await username.fill('LOGIN')
+  await secret.fill('fixture-login')
+  await auth.selectOption(Auth.bearer)
+  await expect(secret).toHaveCount(0)
+  await auth.selectOption(Auth.basic)
+  await expect(username).toHaveValue('LOGIN')
+  await expect(secret).toHaveValue('fixture-login')
+  await page.reload()
+  await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.broker)
+  await auth.selectOption(Auth.basic)
+  await expect(secret).toHaveValue('')
 })

@@ -419,6 +419,8 @@
     "cancelReplace": "Cancel replacement",
     "multiline": "Multiline secret entered",
     "clear": "Clear",
+    "interrupt": "Running clients will lose broker access to this service immediately.",
+    "lineEndings": "Edited text uses the first stored line ending. New values use LF.",
     "basicHint": "Basic uses the username and password fields. Saving removes other fields.",
     "keysHint": "Add one field per secret. Leave empty for a service without credentials.",
     "singleHint": "Specify one field for the service key.",

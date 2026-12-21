@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft } from 'lucide-vue-next'
-import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth } from '../api/generated'
+import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth, ServiceDetailsDelivery } from '../api/generated'
 import { useServiceEditor } from '../composables/useServiceEditor'
 import ServiceAssignments from './ServiceAssignments.vue'
 import CopyButton from './CopyButton.vue'
@@ -11,7 +11,7 @@ import PageState from './PageState.vue'
 
 const props = defineProps<{ id?: string }>()
 const { t } = useI18n()
-const { record, form, basic, errors, changes, redirected, pending, error, missing, load, reset, submit, remove } = useServiceEditor(props.id)
+const { record, form, active, basic, errors, changes, redirected, pending, error, missing, load, reset, submit, remove } = useServiceEditor(props.id)
 const asking = ref(false)
 const cancelButton = ref<HTMLButtonElement>()
 async function ask() {
@@ -79,7 +79,7 @@ async function ask() {
             </template>
             <p class="text-sm text-muted sm:col-span-2">{{ t(form.delivery === Delivery.direct ? 'services.directHint' : 'services.brokerHint') }}</p>
           </div>
-          <ServiceAssignments v-model="form" :record="record" :basic="basic" :errors="errors" />
+          <ServiceAssignments :model-value="active" :record="record" :basic="basic" :errors="errors" />
           <p v-if="redirected" class="border-l-2 border-danger pl-4 text-sm text-danger-ink" role="status">
             {{ t('services.reuse') }} {{ form.delivery === Delivery.direct ? t('services.expose') : '' }}
           </p>
@@ -94,6 +94,7 @@ async function ask() {
       <section v-if="asking" role="alertdialog" aria-labelledby="delete-service" class="space-y-4 border border-danger p-5">
         <h2 id="delete-service" class="panel-title wrap-anywhere">{{ t('services.confirm', { code: record?.code }) }}</h2>
         <p class="text-sm text-muted">{{ t('services.deleteHint') }}</p>
+        <p v-if="record?.delivery === ServiceDetailsDelivery.broker" class="text-sm text-danger-ink">{{ t('services.interrupt') }}</p>
         <div class="flex flex-wrap gap-3">
           <button class="button-danger" :disabled="pending" @click="remove">{{ t('services.delete') }}</button>
           <button ref="cancelButton" class="button" :disabled="pending" @click="asking = false">{{ t('services.cancel') }}</button>

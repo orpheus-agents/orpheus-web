@@ -44,6 +44,7 @@ function pasteSecret(event: ClipboardEvent, row: ReturnType<typeof credential>) 
       </button>
       <p v-if="errors.has('environment.' + index)" role="alert" class="field-error sm:col-span-4">{{ t('services.envError') }}</p>
     </div>
+    <p v-if="form.environment.some(row => row.source === 'literal')" class="text-sm text-muted">{{ t('services.lineEndings') }}</p>
     <p v-if="errors.has('environment')" role="alert" class="field-error">{{ t('services.environmentError') }}</p>
     <button class="button" type="button" @click="form.environment.push(assignment())">{{ t('services.addEnv') }}</button>
   </section>

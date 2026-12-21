@@ -26,7 +26,8 @@ for isolated, trusted environments.
 
 Session and run details link each code to the service recorded when the selection
 was saved. A code without a link has no surviving database reference. Recreating
-a code does not reconnect old records. A running process keeps its environment.
+a code does not reconnect old records. A running process keeps its environment. Deleting a broker service immediately
+invalidates access for running clients, even if the same code exists in TOML.
 
 The list excludes services defined only in TOML. A database record takes
 precedence at launch. Deleting it can reactivate a TOML definition with the same

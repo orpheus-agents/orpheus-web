@@ -1,4 +1,4 @@
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, get, send } from '../api/client'
@@ -19,28 +19,26 @@ export function useServiceEditor(id: string | undefined) {
   const controller = new AbortController()
   const { signal } = controller
   const basic = computed(() => form.value.delivery === Delivery.broker && form.value.auth === Auth.basic)
-  const changes = computed(() => record.value && servicePatch(form.value, record.value))
+  function basicFields() {
+    return ['username', 'password'].map(field => credential(field, record.value?.credentials[field]))
+  }
+  const basicOnly = ref(basicFields())
+  const active = computed(() => {
+    const current = form.value
+    if (!basic.value) return current
+    const credentials = basicOnly.value.map(row => current.credentials.find(item => item.field === row.field) ?? row)
+    return { ...current, credentials }
+  })
+  const changes = computed(() => record.value && servicePatch(active.value, record.value))
   const redirected = computed(() => {
     const patch = changes.value
     const current = record.value
     return current && patch && (patch.endpoint !== undefined || patch.delivery || patch.broker || patch.credentials || patch.environment)
-      && form.value.credentials.some(row => !row.replacing && Object.hasOwn(current.credentials, row.field))
+      && active.value.credentials.some(row => !row.replacing && Object.hasOwn(current.credentials, row.field))
   })
-  let regular: typeof form.value.credentials | undefined
-  watch(basic, active => {
-    if (active) {
-      const current = form.value.credentials
-      regular = current
-      form.value.credentials = ['username', 'password'].map(field => current.find(item => item.field === field)
-        ?? credential(field, record.value?.credentials[field]))
-    } else if (regular) {
-      form.value.credentials = regular
-      regular = undefined
-    }
-  }, { flush: 'sync' })
   function reset() {
-    for (const row of regular ?? []) row.value = ''
-    regular = undefined
+    for (const row of basicOnly.value) row.value = ''
+    basicOnly.value = basicFields()
     for (const row of form.value.credentials) row.value = ''
     form.value = draft(record.value)
     errors.value.clear()
@@ -76,7 +74,7 @@ export function useServiceEditor(id: string | undefined) {
         for (const { path: [, group, key] } of cause.problem?.details ?? []) {
           if (typeof group !== 'string') continue
           const index = group === 'environment' ? form.value.environment.findIndex(item => item.name === key)
-            : group === 'credentials' || group === 'secrets' ? form.value.credentials.findIndex(item => item.field === key) : -1
+            : group === 'credentials' || group === 'secrets' ? active.value.credentials.findIndex(item => item.field === key) : -1
           errors.value.add(index >= 0 ? group + '.' + index : group)
         }
       }
@@ -85,13 +83,13 @@ export function useServiceEditor(id: string | undefined) {
   }
   async function submit() {
     if (pending.value || (changes.value && !Object.keys(changes.value).length)) return
-    errors.value = validateRows(form.value, record.value)
+    errors.value = validateRows(active.value, record.value)
     if (errors.value.size) return push(t('services.check'))
     pending.value = true
     try {
       const result = changes.value
         ? await send('patch', '/api/v1/services/{id}', { path, signal, body: changes.value })
-        : await send('post', '/api/v1/services', { signal, body: serviceBody(form.value) })
+        : await send('post', '/api/v1/services', { signal, body: serviceBody(active.value) })
       if (signal.aborted) return
       record.value = result
       reset()
@@ -113,5 +111,5 @@ export function useServiceEditor(id: string | undefined) {
     } catch (cause) { report(cause) }
     finally { pending.value = false }
   }
-  return { record, form, errors, basic, error, missing, pending, redirected, changes, submit, remove, reset, load }
+  return { record, form, active, errors, basic, error, missing, pending, redirected, changes, submit, remove, reset, load }
 }

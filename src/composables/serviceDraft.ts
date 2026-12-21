@@ -6,7 +6,7 @@ import {
 } from '../api/generated'
 
 export function assignment(name = '', source: keyof typeof Source | 'literal' = 'endpoint', value = '') {
-  return { name, source, value }
+  return { name, source, value, original: value }
 }
 export function credential(field = '', name = '') {
   return { field, name, replacing: false, value: '' }
@@ -27,8 +27,12 @@ export function draft(record?: ServiceDetails) {
 export type ServiceDraft = ReturnType<typeof draft>
 
 function assignments<T>(form: ServiceDraft, sources: Record<keyof typeof Source, T>) {
-  return Object.fromEntries(form.environment.map(({ name, source, value }) =>
-    [name, source === 'literal' ? value : { from: sources[source] }] as const))
+  return Object.fromEntries(form.environment.map(({ name, source, value, original }) => {
+    if (source !== 'literal') return [name, { from: sources[source] }] as const
+    // Browsers normalize textarea edits to LF. Preserve untouched values byte for byte.
+    const ending = original.match(/\r\n?|\n/)?.[0] ?? '\n'
+    return [name, value === original ? value : value.replace(/\r\n?|\n/g, ending)] as const
+  }))
 }
 export function saved(record: ServiceDetails | undefined, field: string) {
   return !!record && Object.hasOwn(record.credentials, field)
