@@ -1,5 +1,12 @@
 # Services
 
+This guide covers Orpheus v0.25.0. If you run the [pinned development
+stack](../api/upstream.lock.json) with v0.24.0, check for a matching
+service in TOML before deleting a record. That release can reuse the file's
+endpoint and credentials on the next launch. Follow the [core upgrade
+guide](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/services.md#upgrading)
+before switching to the database alone.
+
 Open **Settings → Services** to search database records by name,
 code or description. The search is part of the page address.
 Use **Add service** to register an endpoint. Workflows select a service by its
@@ -51,5 +58,8 @@ direct client keeps its original credentials. The broker uses a replacement
 key on the next request.
 
 Before deleting a service, remove its code from workflows, file hooks and
-Space schedules. Deletion revokes its broker tokens immediately. A new
-service with the same code has a different UUID and needs new tokens.
+Space schedules. Check queued runs and active sessions that still use it.
+Let them finish, including their final hooks, or cancel them and wait for
+cleanup. Starting an agent or hook with a missing service fails. Deletion
+revokes broker tokens immediately. A new service with the same code has a
+different UUID and needs new tokens.
