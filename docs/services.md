@@ -15,6 +15,13 @@ Renaming an ENV keeps its saved secret. To reuse one of several direct credentia
 for Bearer or a custom header, remove the other rows before switching delivery,
 then save once.
 
+Switching modes keeps unfinished edits in the form. When you first choose Direct
+for a new service, it carries over the key you entered for Bearer or a custom
+header. Removing all direct rows leaves the list empty. Saving applies only
+the visible credentials. If another mode has unsaved credential edits, cancel
+the confirmation to review them or confirm to discard them. **Discard changes**
+resets all modes on an existing service.
+
 Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
 

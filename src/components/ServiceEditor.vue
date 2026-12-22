@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth, ServiceDetailsDelivery } from '../api/generated'
 import { useServiceEditor } from '../composables/useServiceEditor'
 import { sectionLinks } from '../router'
+import ConfirmDialog from './ConfirmDialog.vue'
 import DetailPage from './DetailPage.vue'
 import EditorForm from './EditorForm.vue'
 import FormField from './FormField.vue'
@@ -13,7 +14,7 @@ import ServiceAssignments from './ServiceAssignments.vue'
 
 const props = defineProps<{ id?: string }>()
 const { t } = useI18n()
-const { resource, record, form, active, errors, basic, pending, redirected, dirty, canSave, addCredential, submit, remove, reset } = useServiceEditor(props.id)
+const { resource, record, form, active, errors, basic, pending, redirected, dirty, canSave, confirmDiscard, addCredential, submit, remove, reset } = useServiceEditor(props.id)
 const title = computed(() => (props.id ? record.value?.name : t('nav.newService')))
 const error = (key: string, message: string) => (errors.value.has(key) ? t(message) : undefined)
 </script>
@@ -22,7 +23,7 @@ const error = (key: string, message: string) => (errors.value.has(key) ? t(messa
     <EditorForm
       :dirty="dirty" :pending="pending" :save-disabled="!canSave"
       :create="id ? undefined : t('services.add')" :back="id ? undefined : sectionLinks.services"
-      @submit="submit" @reset="reset()"
+      @submit="submit()" @reset="reset()"
     >
       <div class="form-section">
         <div class="grid items-start gap-5 sm:grid-cols-2">
@@ -69,6 +70,10 @@ const error = (key: string, message: string) => (errors.value.has(key) ? t(messa
         {{ t('services.reuse') }} {{ form.delivery === Delivery.direct ? t('services.expose') : '' }}
       </p>
     </EditorForm>
+    <ConfirmDialog
+      v-model="confirmDiscard" :title="t('services.discardTitle')" :hint="t('services.discardHint')"
+      :action="t('services.saveVisible')" @confirm="submit(true)"
+    />
     <template #aside>
       <template v-if="record">
         <RecordControls

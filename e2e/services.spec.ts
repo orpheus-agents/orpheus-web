@@ -265,6 +265,7 @@ test('reserves the draft broker key while adding a direct credential between pre
   await expect(secret).toHaveValue('fixture-broker')
   const patch = page.waitForRequest(r => r.method() === 'PATCH')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Save visible credentials' }).click()
   expect((await patch).postDataJSON()).toEqual({
     delivery: Delivery.broker, broker: { auth: Auth.bearer }, credentials: { key_3: 'BROKER_TOKEN' }, secrets: { key_3: 'fixture-broker' },
   })
@@ -323,4 +324,40 @@ test('creates a direct service with the entered key after previewing Basic', asy
   expect((await created).postDataJSON()).toMatchObject({
     delivery: Delivery.direct, broker: null, credentials: { key: 'TOKEN' }, secrets: { key: 'fixture-key' },
   })
+})
+
+test('warns before discarding a hidden draft and never restores credentials to a cleared direct list', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Original',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { REPORTS_URL: { from: Source.endpoint } },
+    credentials: { key: 'TOKEN', key_2: 'SECOND' }, env_names: ['REPORTS_URL', 'SECOND', 'TOKEN'], broker: null,
+  }
+  const patches: unknown[] = []
+  await page.route('**/api/v1/services/' + sid, route => {
+    if (route.request().method() === 'PATCH') patches.push(route.request().postDataJSON())
+    return route.fulfill({ json: details })
+  })
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  const dialog = page.getByRole('alertdialog', { name: 'Save only the visible credentials?' })
+  await delivery.selectOption(Delivery.broker)
+  await page.getByLabel('ENV name', { exact: true }).last().fill('BROKER_TOKEN')
+  await page.getByLabel('Secret', { exact: true }).fill('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  await page.getByLabel('Description').fill('Edited')
+  await save.click()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(patches).toEqual([])
+  const remove = page.getByRole('button', { name: 'Remove credential 1' })
+  await remove.click()
+  await remove.click()
+  await delivery.selectOption(Delivery.broker)
+  await expect(page.getByLabel('Secret', { exact: true })).toHaveValue('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  await expect(page.getByLabel('ENV name', { exact: true })).toHaveCount(1)
+  await save.click()
+  await dialog.getByRole('button', { name: 'Save visible credentials' }).click()
+  await expect(page.getByText('Changes saved', { exact: true })).toBeVisible()
+  expect(patches).toEqual([{ description: 'Edited', credentials: {} }])
 })
