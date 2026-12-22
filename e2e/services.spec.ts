@@ -361,3 +361,52 @@ test('warns before discarding a hidden draft and never restores credentials to a
   await expect(page.getByText('Changes saved', { exact: true })).toBeVisible()
   expect(patches).toEqual([{ description: 'Edited', credentials: {} }])
 })
+
+test('keeps the edited broker key accessible when Direct gains a single row', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Original',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { REPORTS_URL: { from: Source.endpoint } },
+    credentials: {}, env_names: ['REPORTS_URL'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const name = page.getByLabel('ENV name', { exact: true }).last()
+  const secret = page.getByLabel('Secret', { exact: true })
+  await delivery.selectOption(Delivery.broker)
+  await name.fill('BROKER_TOKEN')
+  await secret.fill('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  await page.getByRole('button', { name: 'Add credential' }).click()
+  await name.fill('DIRECT_TOKEN')
+  await secret.fill('fixture-direct')
+  await delivery.selectOption(Delivery.broker)
+  const source = page.getByRole('combobox', { name: 'Which key to use' })
+  await expect(source).toHaveValue(Delivery.broker)
+  await expect(name).toHaveValue('BROKER_TOKEN')
+  await expect(secret).toHaveValue('fixture-broker')
+  await source.selectOption(Delivery.direct)
+  await expect(name).toHaveValue('DIRECT_TOKEN')
+  await expect(secret).toHaveValue('fixture-direct')
+  await source.selectOption(Delivery.broker)
+  await expect(secret).toHaveValue('fixture-broker')
+  const patch = page.waitForRequest(r => r.method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Save visible credentials' }).click()
+  expect((await patch).postDataJSON()).toEqual({
+    delivery: Delivery.broker, broker: { auth: Auth.bearer }, credentials: { key: 'BROKER_TOKEN' }, secrets: { key: 'fixture-broker' },
+  })
+})
+
+test('adding and removing a blank direct row leaves a new broker form clean', async ({ page }) => {
+  await page.route('**/api/v1/services', route => route.fulfill({ json: { items: [] } }))
+  await page.goto('/settings/services/new')
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  await delivery.selectOption(Delivery.direct)
+  await page.getByRole('button', { name: 'Add credential' }).click()
+  await page.getByRole('button', { name: 'Remove credential 1' }).click()
+  await delivery.selectOption(Delivery.broker)
+  await page.getByRole('link', { name: 'Cancel' }).click()
+  await expect(page).toHaveURL(/\/settings\/services$/)
+  await expect(page.getByText('No services', { exact: true })).toBeVisible()
+})

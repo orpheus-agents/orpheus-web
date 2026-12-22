@@ -24,11 +24,11 @@ export function useServiceEditor(id: string | undefined) {
   const pending = ref(false)
   const controller = new AbortController()
   const { signal } = controller
-  const { active, basic, addCredential, hiddenEdits, resetCredentials } = useServiceCredentials(form, record)
+  const { active, basic, keySource, addCredential, hiddenEdits, resetCredentials } = useServiceCredentials(form, record)
   const confirmDiscard = ref(false)
   watch([
     () => form.value.environment.length, () => form.value.credentials.length,
-    () => form.value.delivery, () => form.value.auth,
+    () => form.value.delivery, () => form.value.auth, keySource,
   ], () => {
     for (const key of errors.value) {
       if (['environment', 'credentials', 'secrets', 'broker'].includes(key.split('.')[0])) errors.value.delete(key)
@@ -120,5 +120,5 @@ export function useServiceEditor(id: string | undefined) {
     } catch (cause) { report(cause, removal) }
     finally { pending.value = false }
   }
-  return { resource, record, form, active, errors, basic, pending, redirected, dirty, canSave, confirmDiscard, addCredential, submit, remove, reset }
+  return { resource, record, form, active, errors, basic, keySource, pending, redirected, dirty, canSave, confirmDiscard, addCredential, submit, remove, reset }
 }

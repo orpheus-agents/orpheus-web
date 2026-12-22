@@ -11,15 +11,23 @@ export function useServiceCredentials(form: Ref<ServiceDraft>, record: Readonly<
   // A single-key broker can reuse one mapping, but must never choose among several.
   const single = ref(credential('key'))
   const singleEdited = computed(() => !!(single.value.name || single.value.value))
+  // Choose only when two distinct drafts exist. Clearing an input must not switch keys mid-edit.
+  const keySource = ref<Delivery>()
+  watch(() => form.value.credentials.length, count => {
+    keySource.value = count === 1 && singleEdited.value ? Delivery.broker : undefined
+    if (!singleEdited.value) single.value = nextCredential(form.value.credentials, record.value)
+  })
   function addCredential() {
     const rows = form.value.credentials
     rows.push(nextCredential(singleEdited.value ? [...rows, single.value] : rows, record.value))
-    if (!singleEdited.value) single.value = nextCredential(rows, record.value)
   }
   const active = computed(() => {
     const current = form.value
     if (current.delivery === Delivery.direct) return current
-    if (!basic.value) return current.credentials.length === 1 ? current : { ...current, credentials: [single.value] }
+    if (!basic.value) {
+      if (current.credentials.length === 1 && keySource.value !== Delivery.broker) return current
+      return { ...current, credentials: [single.value] }
+    }
     const credentials = basicOnly.value.map(row => current.credentials.find(item => item.field === row.field) ?? row)
     return { ...current, credentials }
   })
@@ -42,9 +50,10 @@ export function useServiceCredentials(form: Ref<ServiceDraft>, record: Readonly<
   })
   function resetCredentials() {
     visitedDirect = false
+    keySource.value = undefined
     for (const row of [...basicOnly.value, ...form.value.credentials, single.value]) row.value = ''
     basicOnly.value = basicFields()
     single.value = nextCredential([], record.value)
   }
-  return { active, basic, addCredential, hiddenEdits, resetCredentials }
+  return { active, basic, keySource, addCredential, hiddenEdits, resetCredentials }
 }

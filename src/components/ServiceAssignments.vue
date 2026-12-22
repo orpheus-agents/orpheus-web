@@ -8,6 +8,7 @@ import FormField from './FormField.vue'
 import SecretField from './SecretField.vue'
 
 const form = defineModel<ServiceDraft>({ required: true })
+const keySource = defineModel<Delivery>('keySource')
 defineProps<{ record?: ServiceDetails; basic: boolean; errors: Set<string>; multiple: boolean }>()
 const emit = defineEmits<{ addCredential: [] }>()
 const { t } = useI18n()
@@ -50,6 +51,12 @@ const inlineValue = (row: ServiceDraft['environment'][number]) => row.source ===
     <p v-if="form.delivery === Delivery.direct" class="text-sm text-muted">{{ t('services.keysHint') }}</p>
     <p v-else-if="basic" class="text-sm text-muted">{{ t('services.basicHint') }}</p>
     <p v-else-if="multiple" class="text-sm text-danger-ink" role="status">{{ t('services.singleWarning') }}</p>
+    <FormField v-else-if="keySource" v-slot="{ attrs }" :label="t('services.keySource')">
+      <select v-bind="attrs" v-model="keySource" class="field">
+        <option :value="Delivery.broker">{{ t('services.brokerKey') }}</option>
+        <option :value="Delivery.direct">{{ t('services.directKey') }}</option>
+      </select>
+    </FormField>
     <div v-if="form.credentials.length" class="space-y-3 max-sm:divide-y max-sm:divide-line">
       <div
         v-for="(row, index) in form.credentials" :key="row.field" class="grid items-start gap-3 max-sm:not-last:pb-4"

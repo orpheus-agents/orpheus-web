@@ -17,7 +17,9 @@ then save once.
 
 Switching modes keeps unfinished edits in the form. When you first choose Direct
 for a new service, it carries over the key you entered for Bearer or a custom
-header. Removing all direct rows leaves the list empty. Saving applies only
+header. Removing all direct rows leaves the list empty. If you have both a
+broker draft and a single direct credential, choose which one to use in the
+broker form. Saving applies only
 the visible credentials. If another mode has unsaved credential edits, cancel
 the confirmation to review them or confirm to discard them. **Discard changes**
 resets all modes on an existing service.
