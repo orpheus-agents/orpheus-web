@@ -269,3 +269,58 @@ test('reserves the draft broker key while adding a direct credential between pre
     delivery: Delivery.broker, broker: { auth: Auth.bearer }, credentials: { key_3: 'BROKER_TOKEN' }, secrets: { key_3: 'fixture-broker' },
   })
 })
+
+test('protects a hidden broker draft from polling and navigation without enabling an empty save', async ({ page }) => {
+  await page.clock.install()
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Original',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { REPORTS_URL: { from: Source.endpoint } },
+    credentials: { key: 'TOKEN', key_2: 'SECOND' }, env_names: ['REPORTS_URL', 'SECOND', 'TOKEN'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const name = page.getByLabel('ENV name', { exact: true }).last()
+  const secret = page.getByLabel('Secret', { exact: true })
+  await delivery.selectOption(Delivery.broker)
+  await name.fill('BROKER_TOKEN')
+  await secret.fill('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await expect(save).toBeDisabled()
+  details.description = 'Updated'
+  const poll = page.waitForResponse('**/api/v1/services/' + sid)
+  await page.clock.fastForward(30_000)
+  await poll
+  await page.getByRole('link', { name: 'Templates', exact: true }).click()
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await delivery.selectOption(Delivery.broker)
+  await expect(name).toHaveValue('BROKER_TOKEN')
+  await expect(secret).toHaveValue('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(page.getByLabel('Description', { exact: true })).toHaveValue('Updated')
+  await delivery.selectOption(Delivery.broker)
+  await expect(secret).toHaveValue('')
+})
+
+test('creates a direct service with the entered key after previewing Basic', async ({ page }) => {
+  await page.route('**/api/v1/services', route => route.fulfill({ status: 422, json: { error: { code: 'validation_error' } } }))
+  await page.goto('/settings/services/new')
+  const field = (name: string) => page.getByLabel(name, { exact: true })
+  await field('Name').fill('Reports')
+  await field('Code').fill('reports')
+  await field('Description').fill('Summary')
+  await field('Service URL').fill('https://reports.test')
+  await field('ENV name').first().fill('REPORTS_URL')
+  await field('ENV name').last().fill('TOKEN')
+  await field('Secret').fill('fixture-key')
+  await page.getByRole('combobox', { name: 'Broker authentication' }).selectOption(Auth.basic)
+  await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.direct)
+  await expect(field('Secret')).toHaveValue('fixture-key')
+  const created = page.waitForRequest(r => r.method() === 'POST')
+  await page.getByRole('button', { name: 'Add service' }).click()
+  expect((await created).postDataJSON()).toMatchObject({
+    delivery: Delivery.direct, broker: null, credentials: { key: 'TOKEN' }, secrets: { key: 'fixture-key' },
+  })
+})

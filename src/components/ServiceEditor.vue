@@ -13,14 +13,15 @@ import ServiceAssignments from './ServiceAssignments.vue'
 
 const props = defineProps<{ id?: string }>()
 const { t } = useI18n()
-const { resource, record, form, active, errors, basic, pending, redirected, dirty, addCredential, submit, remove, reset } = useServiceEditor(props.id)
+const { resource, record, form, active, errors, basic, pending, redirected, dirty, canSave, addCredential, submit, remove, reset } = useServiceEditor(props.id)
 const title = computed(() => (props.id ? record.value?.name : t('nav.newService')))
 const error = (key: string, message: string) => (errors.value.has(key) ? t(message) : undefined)
 </script>
 <template>
   <DetailPage kind="services" :title="title" :resource="id ? resource : undefined">
     <EditorForm
-      :dirty="dirty" :pending="pending" :create="id ? undefined : t('services.add')" :back="id ? undefined : sectionLinks.services"
+      :dirty="dirty" :pending="pending" :save-disabled="!canSave"
+      :create="id ? undefined : t('services.add')" :back="id ? undefined : sectionLinks.services"
       @submit="submit" @reset="reset()"
     >
       <div class="form-section">

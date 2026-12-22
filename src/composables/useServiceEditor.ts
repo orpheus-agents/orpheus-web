@@ -45,7 +45,7 @@ export function useServiceEditor(id: string | undefined) {
   })
   watch(() => form.value.delivery, delivery => {
     const current = form.value
-    if (delivery === Delivery.direct && !current.credentials.length && current.auth !== Auth.basic && singleEdited.value) {
+    if (delivery === Delivery.direct && !current.credentials.length && singleEdited.value) {
       current.credentials.push(single.value)
       single.value = nextCredential(current.credentials, record.value)
     }
@@ -58,9 +58,17 @@ export function useServiceEditor(id: string | undefined) {
       if (['environment', 'credentials', 'secrets', 'broker'].includes(key.split('.')[0])) errors.value.delete(key)
     }
   })
-  const blank = JSON.stringify({ ...draft(), credentials: [credential('key')] })
+  const blank = JSON.stringify(draft())
   const changes = computed(() => record.value && servicePatch(active.value, record.value))
-  const dirty = computed(() => (changes.value ? Object.keys(changes.value).length > 0 : JSON.stringify(active.value) !== blank))
+  const canSave = computed(() => !changes.value || Object.keys(changes.value).length > 0)
+  // Guard every draft against polling and navigation. Only the visible assignments may be saved.
+  const dirty = computed(() => {
+    const current = record.value
+    if (singleEdited.value || basicOnly.value.some(row =>
+      row.replacing || row.value || row.name !== (current?.credentials[row.field] ?? ''))) return true
+    if (!current) return JSON.stringify(form.value) !== blank
+    return canSave.value || (active.value !== form.value && Object.keys(servicePatch(form.value, current)).length > 0)
+  })
   const redirected = computed(() => {
     const patch = changes.value
     const current = record.value
@@ -103,7 +111,7 @@ export function useServiceEditor(id: string | undefined) {
     if (!errors.value.size) push('error', t('services.failed'))
   }
   async function submit() {
-    if (pending.value || (record.value && !dirty.value)) return
+    if (pending.value || !canSave.value) return
     errors.value = validateService(active.value, record.value)
     if (errors.value.size) return
     pending.value = true
@@ -141,5 +149,5 @@ export function useServiceEditor(id: string | undefined) {
     } catch (cause) { report(cause, removal) }
     finally { pending.value = false }
   }
-  return { resource, record, form, active, errors, basic, pending, redirected, dirty, addCredential, submit, remove, reset }
+  return { resource, record, form, active, errors, basic, pending, redirected, dirty, canSave, addCredential, submit, remove, reset }
 }
