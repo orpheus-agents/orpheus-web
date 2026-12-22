@@ -5,7 +5,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { usePinnedBar } from '../composables/usePinnedBar'
 import { useUnsavedChanges } from '../composables/useUnsavedChanges'
 /** `create` names the button of a new record; `back` is where its Cancel leads. */
-const props = defineProps<{ dirty: boolean; pending: boolean; create?: string; back?: RouteLocationRaw; pendingLabel?: string }>()
+const props = defineProps<{ dirty: boolean; pending: boolean; saveDisabled?: boolean; create?: string; back?: RouteLocationRaw; pendingLabel?: string }>()
 const emit = defineEmits<{ submit: []; reset: [] }>()
 const { t } = useI18n()
 const root = ref<HTMLFormElement>()
@@ -46,7 +46,7 @@ watch(() => props.pending, (pending) => { if (!pending) void settle() })
     <fieldset :disabled="pending" class="min-w-0" @focusin="uncover($event.target)"><slot /></fieldset>
     <!-- The bar follows the reader only while there is something to save. -->
     <div ref="bar" class="form-actions" :class="{ pinned: dirty }">
-      <button type="submit" class="button-primary" :disabled="pending || (!create && !dirty)">
+      <button type="submit" class="button-primary" :disabled="pending || saveDisabled || (!create && !dirty)">
         {{ pending ? pendingLabel ?? t('catalog.saving') : create ?? t('catalog.save') }}
       </button>
       <slot name="actions">

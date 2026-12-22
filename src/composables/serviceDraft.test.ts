@@ -4,7 +4,7 @@ import {
   ServiceDetailsEnvironmentOneOf1From as From, type ServiceDetails,
 } from '../api/generated'
 import { sid, timestamp } from '../test/fixtures'
-import { assignment, credential, draft, serviceBody, servicePatch, validateRows, validateService, mixedEndings } from './serviceDraft'
+import { assignment, credential, draft, nextCredential, serviceBody, servicePatch, validateRows, validateService, mixedEndings } from './serviceDraft'
 
 const service: ServiceDetails = {
   id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Reports', code: 'reports',
@@ -89,4 +89,16 @@ it.each([
   expect(servicePatch(form, record)).toEqual({ environment: { TEXT: sent } })
   form.environment[0].value = stored.replace(/\r\n?/g, '\n')
   expect(servicePatch(form, record)).toEqual({})
+})
+
+it('allocates stable credential keys independently of ENV names and reserves removed saved fields', () => {
+  const form = draft(service)
+  form.credentials[0].name = 'NEW_TOKEN'
+  form.credentials.push(nextCredential(form.credentials, service))
+  expect(form.credentials[1].field).toBe('key_2')
+  form.credentials.shift()
+  form.credentials.push(nextCredential(form.credentials, service))
+  expect(form.credentials.map(row => row.field)).toEqual(['key_2', 'key_3'])
+  expect(validateRows(form, service)).toContain('secrets.1')
+  expect(nextCredential([]).field).toBe('key')
 })

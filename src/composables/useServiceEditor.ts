@@ -2,8 +2,9 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, get, send } from '../api/client'
-import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth, type ServiceDetails } from '../api/generated'
+import type { ServiceDetails } from '../api/generated'
 import { sectionLinks } from '../router'
+import { useServiceCredentials } from './useServiceCredentials'
 import { credential, draft, serviceBody, servicePatch, validateService } from './serviceDraft'
 import { useResource } from './useResource'
 import { useToasts } from './useToasts'
@@ -23,28 +24,20 @@ export function useServiceEditor(id: string | undefined) {
   const pending = ref(false)
   const controller = new AbortController()
   const { signal } = controller
-  const basic = computed(() => form.value.delivery === Delivery.broker && form.value.auth === Auth.basic)
-  function basicFields() {
-    return ['username', 'password'].map(field => credential(field, record.value?.credentials[field]))
-  }
-  const basicOnly = ref(basicFields())
-  const active = computed(() => {
-    const current = form.value
-    if (!basic.value) return current
-    const credentials = basicOnly.value.map(row => current.credentials.find(item => item.field === row.field) ?? row)
-    return { ...current, credentials }
-  })
+  const { active, basic, keySource, addCredential, hiddenEdits, resetCredentials } = useServiceCredentials(form, record)
+  const confirmDiscard = ref(false)
   watch([
     () => form.value.environment.length, () => form.value.credentials.length,
-    () => form.value.delivery, () => form.value.auth,
+    () => form.value.delivery, () => form.value.auth, keySource,
   ], () => {
     for (const key of errors.value) {
       if (['environment', 'credentials', 'secrets', 'broker'].includes(key.split('.')[0])) errors.value.delete(key)
     }
   })
-  const blank = JSON.stringify(draft())
+  const blank = JSON.stringify({ ...draft(), credentials: [credential('key')] })
   const changes = computed(() => record.value && servicePatch(active.value, record.value))
-  const dirty = computed(() => (changes.value ? Object.keys(changes.value).length > 0 : JSON.stringify(active.value) !== blank))
+  const canSave = computed(() => !changes.value || Object.keys(changes.value).length > 0)
+  const dirty = computed(() => hiddenEdits.value || (record.value ? canSave.value : JSON.stringify(active.value) !== blank))
   const redirected = computed(() => {
     const patch = changes.value
     const current = record.value
@@ -53,9 +46,8 @@ export function useServiceEditor(id: string | undefined) {
   })
   function reset(next = resource.data.value ?? record.value) {
     record.value = next
-    for (const row of basicOnly.value) row.value = ''
-    basicOnly.value = basicFields()
-    for (const row of form.value.credentials) row.value = ''
+    confirmDiscard.value = false
+    resetCredentials()
     form.value = draft(next)
     errors.value.clear()
   }
@@ -84,10 +76,15 @@ export function useServiceEditor(id: string | undefined) {
     }
     if (!errors.value.size) push('error', t('services.failed'))
   }
-  async function submit() {
-    if (pending.value || (record.value && !dirty.value)) return
+  async function submit(discardHidden = false) {
+    if (pending.value || !canSave.value) return
     errors.value = validateService(active.value, record.value)
     if (errors.value.size) return
+    if (hiddenEdits.value && !discardHidden) {
+      confirmDiscard.value = true
+      return
+    }
+    confirmDiscard.value = false
     pending.value = true
     try {
       const result = changes.value
@@ -123,5 +120,5 @@ export function useServiceEditor(id: string | undefined) {
     } catch (cause) { report(cause, removal) }
     finally { pending.value = false }
   }
-  return { resource, record, form, active, errors, basic, pending, redirected, dirty, submit, remove, reset }
+  return { resource, record, form, active, errors, basic, keySource, pending, redirected, dirty, canSave, confirmDiscard, addCredential, submit, remove, reset }
 }
