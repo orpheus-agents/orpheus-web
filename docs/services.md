@@ -49,13 +49,13 @@ SAML application to trusted operators or enforce write permissions at the
 ingress. Anonymous mode allows anyone with access to edit settings. Reserve it
 for isolated, trusted environments.
 
-Session and run details link each code to the service recorded when the selection
-was saved. A code without a link has no surviving database reference. Recreating
-a code does not reconnect old records.
+Session and run details link each code to the record selected at admission.
+Deleting that record removes the link from history. If you reuse the code,
+the link stays empty, but a queued run or a new process in a resumed session
+can use the replacement service's endpoint and credentials.
 
-Each new process uses the current settings saved in Orpheus. A running
-direct client keeps its original credentials. The broker uses a replacement
-key on the next request.
+A running direct client keeps its original credentials. When you rotate a
+key on the same record, the broker uses the new key on the next request.
 
 ## Delete a service
 
