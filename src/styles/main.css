@@ -140,10 +140,10 @@ body {
   .field-area { @apply block h-auto min-h-24 py-2 leading-6; }
   /* Lines stay as they are stored; the block grows with them and scrolls when they are long. */
   .field-lines { @apply block h-auto max-h-80 min-h-28 resize-y overflow-auto py-2 leading-6 whitespace-pre field-sizing-content; }
-  .assignment { @apply grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-3 max-sm:not-last:pb-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2rem]; }
+  .assignment { @apply grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-3 max-sm:not-last:pb-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem]; }
   .assignment-env { @apply sm:grid-cols-[minmax(0,2fr)_11rem_minmax(0,3fr)_2rem]; }
   .assignment > :not(:first-child, button) { @apply max-sm:col-span-2; }
-  .assignment > button { @apply max-sm:col-span-1 max-sm:col-start-2 row-start-1 sm:col-start-4; }
+  .assignment > button { @apply max-sm:col-span-1 max-sm:col-start-2 row-start-1 sm:-col-start-2; }
   /* Inverted, so a result is noticed over any page in both themes. */
   .toasts { @apply pointer-events-none fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md flex-col gap-2; }
   .toast { @apply pointer-events-auto flex items-stretch gap-3 bg-ink text-surface; }

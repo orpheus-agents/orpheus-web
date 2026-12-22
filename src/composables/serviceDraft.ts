@@ -12,8 +12,15 @@ export const mixedEndings = (value: string) => new Set(value.match(/\r\n?|\n/g))
 export function assignment(name = '', source: keyof typeof Source | 'literal' = 'endpoint', value = '') {
   return { name, source, value, original: value, multiline: hasBreaks(value) }
 }
-export function credential(field = '', name = '') {
+export function credential(field: string, name = '') {
   return { field, name, replacing: false, value: '' }
+}
+// Reserve saved names even after a row is removed. Reusing one would bind a new row to its secret.
+export function nextCredential(rows: ReturnType<typeof credential>[], record?: ServiceDetails) {
+  const used = new Set([...Object.keys(record?.credentials ?? {}), ...rows.map(row => row.field)])
+  let field = 'key'
+  for (let n = 2; used.has(field); n++) field = 'key_' + n
+  return credential(field)
 }
 export function draft(record?: ServiceDetails) {
   return {

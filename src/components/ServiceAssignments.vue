@@ -2,13 +2,13 @@
 import { useI18n } from 'vue-i18n'
 import { Trash2 } from 'lucide-vue-next'
 import { CreateServiceDelivery as Delivery, type ServiceDetails } from '../api/generated'
-import { assignment, credential, type ServiceDraft } from '../composables/serviceDraft'
+import { assignment, nextCredential, type ServiceDraft } from '../composables/serviceDraft'
 import EnvironmentValue from './EnvironmentValue.vue'
 import FormField from './FormField.vue'
 import SecretField from './SecretField.vue'
 
 const form = defineModel<ServiceDraft>({ required: true })
-defineProps<{ record?: ServiceDetails; basic: boolean; errors: Set<string> }>()
+defineProps<{ record?: ServiceDetails; basic: boolean; errors: Set<string>; multiple: boolean }>()
 const { t } = useI18n()
 const sources = ['endpoint', 'endpoint_host', 'literal'] as const
 const inlineValue = (row: ServiceDraft['environment'][number]) => row.source === 'literal' && !row.multiline
@@ -46,18 +46,26 @@ const inlineValue = (row: ServiceDraft['environment'][number]) => row.source ===
   </section>
   <section class="form-section">
     <h2 class="panel-title">{{ t('services.credentials') }}</h2>
-    <p class="text-sm text-muted">{{ t(basic ? 'services.basicHint' : form.delivery === Delivery.direct ? 'services.keysHint' : 'services.singleHint') }}</p>
+    <p v-if="form.delivery === Delivery.direct" class="text-sm text-muted">{{ t('services.keysHint') }}</p>
+    <p v-else-if="basic" class="text-sm text-muted">{{ t('services.basicHint') }}</p>
+    <p v-else-if="multiple" class="text-sm text-danger-ink" role="status">{{ t('services.singleWarning') }}</p>
     <div v-if="form.credentials.length" class="space-y-3 max-sm:divide-y max-sm:divide-line">
-      <div v-for="(row, index) in form.credentials" :key="index" class="assignment">
-        <FormField v-slot="{ attrs }" :label="t('services.role')" :repeated="index > 0" :error="errors.has('credentials.' + index) ? t('services.keyError') : undefined">
-          <input v-bind="attrs" v-model="row.field" class="field font-code" required spellcheck="false" :disabled="basic" @input="row.value = ''; row.replacing = false">
+      <div
+        v-for="(row, index) in form.credentials" :key="row.field" class="grid items-start gap-3 max-sm:not-last:pb-4"
+        :class="form.delivery === Delivery.direct ? 'assignment' : 'sm:grid-cols-2'"
+      >
+        <FormField
+          v-slot="{ attrs }" :label="t('services.variable')" :repeated="!basic && index > 0"
+          :error="errors.has('credentials.' + index) ? t('services.keyError') : undefined"
+        >
+          <input v-bind="attrs" v-model="row.name" class="field font-code" required spellcheck="false">
         </FormField>
-        <FormField v-slot="{ attrs }" :label="t('services.variable')" :repeated="index > 0">
-          <input v-bind="attrs" v-model="row.name" class="field font-code" required spellcheck="false" :aria-invalid="errors.has('credentials.' + index)">
-        </FormField>
-        <SecretField :row="row" :record="record" :repeated="index > 0" :invalid="errors.has('secrets.' + index)" />
+        <SecretField
+          :row="row" :record="record" :repeated="!basic && index > 0" :invalid="errors.has('secrets.' + index)"
+          :label="basic ? t(row.field === 'username' ? 'services.username' : 'services.password') : t('services.secret')"
+        />
         <button
-          v-if="!basic" type="button" class="icon-button mt-1 max-sm:mt-6.5" :class="{ 'mt-6.5': index === 0 }"
+          v-if="form.delivery === Delivery.direct" type="button" class="icon-button mt-1 max-sm:mt-6.5" :class="{ 'mt-6.5': index === 0 }"
           :title="t('services.removeKey', { n: index + 1 })" :aria-label="t('services.removeKey', { n: index + 1 })" @click="form.credentials.splice(index, 1)"
         >
           <Trash2 aria-hidden="true" class="size-4" />
@@ -65,7 +73,7 @@ const inlineValue = (row: ServiceDraft['environment'][number]) => row.source ===
       </div>
     </div>
     <p v-if="errors.has('credentials') || errors.has('secrets')" class="field-error">{{ t('services.credentialsError') }}</p>
-    <button v-if="form.delivery === Delivery.direct || !form.credentials.length" class="button" type="button" @click="form.credentials.push(credential())">
+    <button v-if="form.delivery === Delivery.direct" class="button" type="button" @click="form.credentials.push(nextCredential(form.credentials, record))">
       {{ t('services.addKey') }}
     </button>
   </section>

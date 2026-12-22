@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mockAPI } from './fixtures'
 import { modelProfile, rid, sid, timestamp } from '../src/test/fixtures'
-import { ServiceBrokerAuth, ServiceDetailsDelivery, ServiceDetailsEnvironmentOneOf1From, type ServiceDetails } from '../src/api/generated'
+import { CreateServiceDelivery as Delivery, ServiceBrokerAuth, ServiceDetailsDelivery, ServiceDetailsEnvironmentOneOf1From, type ServiceDetails } from '../src/api/generated'
 
 const service: ServiceDetails = {
   id: sid, created_at: timestamp, updated_at: timestamp, code: 'reports', name: 'Reports', description: 'Monthly summaries',
@@ -176,11 +176,11 @@ for (const width of [1280, 375]) {
   test(`Save stays in reach without covering the focused field at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 })
     await page.goto(`/settings/services/${sid}`)
-    await page.getByLabel('Name', { exact: true }).fill('Renamed')
+    await page.getByRole('combobox', { name: 'Delivery' }).selectOption(Delivery.direct)
     const save = page.getByRole('button', { name: 'Save', exact: true })
     await expect(save).toBeInViewport({ ratio: 1 })
     const [field, remove] = await Promise.all([
-      page.getByLabel('Field', { exact: true }).boundingBox(), page.getByRole('button', { name: 'Remove credential 1' }).boundingBox(),
+      page.getByLabel('ENV name', { exact: true }).last().boundingBox(), page.getByRole('button', { name: 'Remove credential 1' }).boundingBox(),
     ])
     expect(remove!.x).toBeGreaterThan(field!.x + field!.width)
     expect(Math.abs(remove!.y + remove!.height / 2 - field!.y - field!.height / 2)).toBeLessThan(4)

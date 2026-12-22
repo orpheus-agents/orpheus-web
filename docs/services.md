@@ -6,11 +6,14 @@ Use **Add service** to register an endpoint. Workflows select a service by its
 code, which stays fixed after creation.
 
 Map each public ENV name to the endpoint, its host or a literal. For a secret,
-enter a field name, the ENV name expected by the client and the value. The form
+enter the ENV name expected by the client and the secret value. The form
 selects **Broker (recommended)** by default for new services. Choose Bearer,
 a custom HTTP header or Basic. The process receives the broker address and a token. Basic uses
-the username and password fields. In direct mode the process receives the original
-credentials.
+separate rows for the username and password. Bearer and custom headers each
+use one secret. In direct mode, add a row for each secret the process should receive.
+Renaming an ENV keeps its saved secret. To reuse one of several direct credentials
+for Bearer or a custom header, remove the other rows before switching delivery,
+then save once.
 
 Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.

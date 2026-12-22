@@ -1,10 +1,10 @@
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, get, send } from '../api/client'
 import { CreateServiceDelivery as Delivery, ServiceBrokerAuth as Auth, type ServiceDetails } from '../api/generated'
 import { sectionLinks } from '../router'
-import { credential, draft, serviceBody, servicePatch, validateService } from './serviceDraft'
+import { credential, draft, nextCredential, serviceBody, servicePatch, validateService } from './serviceDraft'
 import { useResource } from './useResource'
 import { useToasts } from './useToasts'
 import { forgetUnsavedChanges } from './useUnsavedChanges'
@@ -28,11 +28,19 @@ export function useServiceEditor(id: string | undefined) {
     return ['username', 'password'].map(field => credential(field, record.value?.credentials[field]))
   }
   const basicOnly = ref(basicFields())
+  // A single-key broker can reuse one mapping, but must never choose among several.
+  const single = computed(() => reactive(nextCredential(form.value.credentials, record.value)))
   const active = computed(() => {
     const current = form.value
-    if (!basic.value) return current
+    if (current.delivery === Delivery.direct) return current
+    if (!basic.value) return current.credentials.length === 1 ? current : { ...current, credentials: [single.value] }
     const credentials = basicOnly.value.map(row => current.credentials.find(item => item.field === row.field) ?? row)
     return { ...current, credentials }
+  })
+  watch(() => form.value.delivery, delivery => {
+    const current = form.value
+    if (delivery === Delivery.direct && !current.credentials.length && current.auth !== Auth.basic &&
+      (single.value.name || single.value.value)) current.credentials.push(single.value)
   })
   watch([
     () => form.value.environment.length, () => form.value.credentials.length,
@@ -42,7 +50,7 @@ export function useServiceEditor(id: string | undefined) {
       if (['environment', 'credentials', 'secrets', 'broker'].includes(key.split('.')[0])) errors.value.delete(key)
     }
   })
-  const blank = JSON.stringify(draft())
+  const blank = JSON.stringify({ ...draft(), credentials: [credential('key')] })
   const changes = computed(() => record.value && servicePatch(active.value, record.value))
   const dirty = computed(() => (changes.value ? Object.keys(changes.value).length > 0 : JSON.stringify(active.value) !== blank))
   const redirected = computed(() => {
