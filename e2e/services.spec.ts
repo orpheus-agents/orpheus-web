@@ -241,3 +241,31 @@ test('retains the single key when changing delivery and keeps a removed row out 
   await expect(secret).toHaveValue('')
   await expect(names.last()).toHaveValue('')
 })
+
+test('reserves the draft broker key while adding a direct credential between previews', async ({ page }) => {
+  const details: ServiceDetails = {
+    code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',
+    delivery: ServiceDetailsDelivery.direct, endpoint: 'https://reports.test', environment: { REPORTS_URL: { from: Source.endpoint } },
+    credentials: { key: 'TOKEN', key_2: 'SECOND' }, env_names: ['REPORTS_URL', 'SECOND', 'TOKEN'], broker: null,
+  }
+  await page.route('**/api/v1/services/' + sid, route => route.fulfill({ json: details }))
+  await page.goto('/settings/services/' + sid)
+  const delivery = page.getByRole('combobox', { name: 'Delivery' })
+  const name = page.getByLabel('ENV name', { exact: true }).last()
+  const secret = page.getByLabel('Secret', { exact: true })
+  await delivery.selectOption(Delivery.broker)
+  await name.fill('BROKER_TOKEN')
+  await secret.fill('fixture-broker')
+  await delivery.selectOption(Delivery.direct)
+  await page.getByRole('button', { name: 'Add credential' }).click()
+  await name.fill('THIRD')
+  await secret.fill('fixture-third')
+  await delivery.selectOption(Delivery.broker)
+  await expect(name).toHaveValue('BROKER_TOKEN')
+  await expect(secret).toHaveValue('fixture-broker')
+  const patch = page.waitForRequest(r => r.method() === 'PATCH')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await patch).postDataJSON()).toEqual({
+    delivery: Delivery.broker, broker: { auth: Auth.bearer }, credentials: { key_3: 'BROKER_TOKEN' }, secrets: { key_3: 'fixture-broker' },
+  })
+})

@@ -2,13 +2,14 @@
 import { useI18n } from 'vue-i18n'
 import { Trash2 } from 'lucide-vue-next'
 import { CreateServiceDelivery as Delivery, type ServiceDetails } from '../api/generated'
-import { assignment, nextCredential, type ServiceDraft } from '../composables/serviceDraft'
+import { assignment, type ServiceDraft } from '../composables/serviceDraft'
 import EnvironmentValue from './EnvironmentValue.vue'
 import FormField from './FormField.vue'
 import SecretField from './SecretField.vue'
 
 const form = defineModel<ServiceDraft>({ required: true })
 defineProps<{ record?: ServiceDetails; basic: boolean; errors: Set<string>; multiple: boolean }>()
+const emit = defineEmits<{ addCredential: [] }>()
 const { t } = useI18n()
 const sources = ['endpoint', 'endpoint_host', 'literal'] as const
 const inlineValue = (row: ServiceDraft['environment'][number]) => row.source === 'literal' && !row.multiline
@@ -73,7 +74,7 @@ const inlineValue = (row: ServiceDraft['environment'][number]) => row.source ===
       </div>
     </div>
     <p v-if="errors.has('credentials') || errors.has('secrets')" class="field-error">{{ t('services.credentialsError') }}</p>
-    <button v-if="form.delivery === Delivery.direct" class="button" type="button" @click="form.credentials.push(nextCredential(form.credentials, record))">
+    <button v-if="form.delivery === Delivery.direct" class="button" type="button" @click="emit('addCredential')">
       {{ t('services.addKey') }}
     </button>
   </section>

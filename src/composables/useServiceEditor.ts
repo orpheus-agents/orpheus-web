@@ -1,4 +1,4 @@
-import { computed, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, get, send } from '../api/client'
@@ -29,7 +29,13 @@ export function useServiceEditor(id: string | undefined) {
   }
   const basicOnly = ref(basicFields())
   // A single-key broker can reuse one mapping, but must never choose among several.
-  const single = computed(() => reactive(nextCredential(form.value.credentials, record.value)))
+  const single = ref(credential('key'))
+  const singleEdited = computed(() => !!(single.value.name || single.value.value))
+  function addCredential() {
+    const rows = form.value.credentials
+    rows.push(nextCredential(singleEdited.value ? [...rows, single.value] : rows, record.value))
+    if (!singleEdited.value) single.value = nextCredential(rows, record.value)
+  }
   const active = computed(() => {
     const current = form.value
     if (current.delivery === Delivery.direct) return current
@@ -39,8 +45,10 @@ export function useServiceEditor(id: string | undefined) {
   })
   watch(() => form.value.delivery, delivery => {
     const current = form.value
-    if (delivery === Delivery.direct && !current.credentials.length && current.auth !== Auth.basic &&
-      (single.value.name || single.value.value)) current.credentials.push(single.value)
+    if (delivery === Delivery.direct && !current.credentials.length && current.auth !== Auth.basic && singleEdited.value) {
+      current.credentials.push(single.value)
+      single.value = nextCredential(current.credentials, record.value)
+    }
   })
   watch([
     () => form.value.environment.length, () => form.value.credentials.length,
@@ -65,6 +73,8 @@ export function useServiceEditor(id: string | undefined) {
     basicOnly.value = basicFields()
     for (const row of form.value.credentials) row.value = ''
     form.value = draft(next)
+    single.value.value = ''
+    single.value = nextCredential(form.value.credentials, next)
     errors.value.clear()
   }
   watch([resource.data, dirty], ([next, editing]) => {
@@ -131,5 +141,5 @@ export function useServiceEditor(id: string | undefined) {
     } catch (cause) { report(cause, removal) }
     finally { pending.value = false }
   }
-  return { resource, record, form, active, errors, basic, pending, redirected, dirty, submit, remove, reset }
+  return { resource, record, form, active, errors, basic, pending, redirected, dirty, addCredential, submit, remove, reset }
 }
