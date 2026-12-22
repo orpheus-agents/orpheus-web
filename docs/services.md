@@ -57,9 +57,19 @@ Each new process uses the current settings saved in Orpheus. A running
 direct client keeps its original credentials. The broker uses a replacement
 key on the next request.
 
-Before deleting a service, remove its code from workflows, file hooks and
-Space schedules. Check queued runs and active sessions that still use it.
-Let them finish, including their final hooks, or cancel them and wait for
-cleanup. Starting an agent or hook with a missing service fails. Deletion
-revokes broker tokens immediately. A new service with the same code has a
-different UUID and needs new tokens.
+## Delete a service
+
+The worker looks up each saved code when it starts an agent or hook.
+If the service is missing, that process cannot start.
+
+1. Remove the code from workflows, file hooks and Space schedules. Check
+   pending connector retries that can still submit the old workflow.
+2. Check queued and running jobs for the code in both the session settings
+   and the run's hook services. Wait for those runs and their final hooks
+   to finish, or cancel the runs and wait for cleanup.
+3. Check idle sessions you plan to resume. They keep their original selection
+   even after a workflow edit. Start a new session without the service if
+   you need to continue the work after deletion.
+
+Deleting the record revokes its broker tokens. Recreating the code assigns
+a new UUID and requires new tokens.
