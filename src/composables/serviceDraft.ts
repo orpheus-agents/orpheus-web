@@ -5,8 +5,12 @@ import {
   type ServiceDetails, type CreateService, type UpdateService,
 } from '../api/generated'
 
+export const hasBreaks = (value: string) => /[\r\n]/.test(value)
+const toLF = (value: string) => value.replace(/\r\n?/g, '\n')
+/** Only a value that mixes line endings changes them when its text is edited. */
+export const mixedEndings = (value: string) => new Set(value.match(/\r\n?|\n/g)).size > 1
 export function assignment(name = '', source: keyof typeof Source | 'literal' = 'endpoint', value = '') {
-  return { name, source, value, original: value }
+  return { name, source, value, original: value, multiline: hasBreaks(value) }
 }
 export function credential(field = '', name = '') {
   return { field, name, replacing: false, value: '' }
@@ -14,7 +18,7 @@ export function credential(field = '', name = '') {
 export function draft(record?: ServiceDetails) {
   return {
     code: record?.code ?? '', name: record?.name ?? '', description: record?.description ?? '',
-    endpoint: record?.endpoint ?? '', delivery: record ? Delivery[record.delivery] : Delivery.direct,
+    endpoint: record?.endpoint ?? '', delivery: record ? Delivery[record.delivery] : Delivery.broker,
     auth: record?.broker?.auth ?? Auth.bearer, header: record?.broker?.header ?? '',
     environment: record ? Object.entries(record.environment).map(([name, value]) =>
       typeof value === 'string' ? assignment(name, 'literal', value)
@@ -29,9 +33,9 @@ export type ServiceDraft = ReturnType<typeof draft>
 function assignments<T>(form: ServiceDraft, sources: Record<keyof typeof Source, T>) {
   return Object.fromEntries(form.environment.map(({ name, source, value, original }) => {
     if (source !== 'literal') return [name, { from: sources[source] }] as const
-    // Browsers normalize textarea edits to LF. Preserve untouched values byte for byte.
+    // Browsers normalize textarea edits to LF. Text that ends up the same keeps its stored bytes.
     const ending = original.match(/\r\n?|\n/)?.[0] ?? '\n'
-    return [name, value === original ? value : value.replace(/\r\n?|\n/g, ending)] as const
+    return [name, toLF(value) === toLF(original) ? original : value.replace(/\r\n?|\n/g, ending)] as const
   }))
 }
 export function saved(record: ServiceDetails | undefined, field: string) {
@@ -61,6 +65,22 @@ export function servicePatch(form: ServiceDraft, record: ServiceDetails): Update
   if (form.credentials.length !== Object.keys(record.credentials).length || form.credentials.some(row => record.credentials[row.field] !== row.name)) patch.credentials = next.credentials
   if (next.secrets) patch.secrets = next.secrets
   return patch
+}
+
+const CODE = /^[a-z][a-z0-9_-]{0,63}$/
+function validEndpoint(value: string) {
+  const url = URL.canParse(value) ? new URL(value) : null
+  return !!url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(value)
+}
+/** Every problem the browser can name before the server is asked. */
+export function validateService(form: ServiceDraft, record?: ServiceDetails) {
+  const errors = validateRows(form, record)
+  if (!form.name.trim()) errors.add('name')
+  if (!form.description.trim()) errors.add('description')
+  if (!record && !CODE.test(form.code)) errors.add('code')
+  if (!validEndpoint(form.endpoint)) errors.add('endpoint')
+  if (form.delivery === Delivery.broker && form.auth === Auth.header && !form.header.trim()) errors.add('broker')
+  return errors
 }
 
 export function validateRows(form: ServiceDraft, record?: ServiceDetails) {

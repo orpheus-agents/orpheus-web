@@ -34,6 +34,16 @@
     "newAccount": "New account",
     "newProfile": "New profile"
   },
+  "help": {
+    "label": "About this section",
+    "analytics": "Compare run counts, token usage and runtime across namespaces. Select a period to see how the workload changed over time.",
+    "sessions": "Find current and past agent sessions by source, profile or status. Open a session to check the outcome of each run.",
+    "session": "A session can contain several runs. Select a run to inspect its conversation, tool calls and requests sent through the broker.",
+    "accounts": "Connect model provider accounts and monitor the limits each provider reports. Several profiles can share one account.",
+    "profiles": "A profile combines an LLM account, a model and instructions for the agent. Use its name when creating a session to apply these settings.",
+    "templates": "A template determines which tools and files the agent starts with. Choose which AgentBox templates are available to new sessions.",
+    "services": "Configure how agents and hooks access external systems. Set the address and credentials for each service and choose whether to connect directly or through the broker."
+  },
   "common": {
     "loading": "Loading…",
     "retry": "Try again",
@@ -42,7 +52,7 @@
     "updated": "Updated",
     "requestFailed": "Could not load data",
     "retryHint": "Check your connection and try again.",
-    "notFound": "Not found",
+    "notFound": "Page not found",
     "unknown": "Unknown",
     "notSet": "—",
     "firstPage": "First page",
@@ -50,7 +60,10 @@
     "dismiss": "Dismiss",
     "copy": "Copy",
     "copied": "Copied to clipboard",
-    "copyFailed": "Could not copy to clipboard"
+    "copyFailed": "Could not copy to clipboard",
+    "serverHint": "Server response: {message}",
+    "notFoundHint": "There is nothing at this address. Check the link.",
+    "home": "Open analytics"
   },
   "auth": {
     "login": "Sign in",
@@ -125,9 +138,17 @@
     "status": "Status",
     "lastRun": "Last run",
     "tokens": "Session tokens",
-    "emptyTitle": "No sessions found",
-    "emptyHint": "Sessions matching these filters will appear here.",
-    "shown": "No sessions | {count} session on this page | {count} sessions on this page"
+    "shown": "No sessions | {count} session on this page | {count} sessions on this page",
+    "empty": {
+      "active": {
+        "title": "Nothing is running now",
+        "hint": "Finished sessions are under Past."
+      },
+      "inactive": {
+        "title": "No past sessions",
+        "hint": "A session appears here when its run finishes."
+      }
+    }
   },
   "limits": {
     "title": "Provider limits",
@@ -171,8 +192,6 @@
       "false": "Inactive",
       "all": "All"
     },
-    "search": "Name contains",
-    "searchPlaceholder": "Part of the name",
     "pageSize": "Per page",
     "add": "Add template",
     "name": "Name",
@@ -183,7 +202,6 @@
     "inactive": "Inactive",
     "noTag": "No tag",
     "emptyTitle": "No templates",
-    "emptyFiltered": "Nothing matches these filters.",
     "emptyHint": "Add an AgentBox template.",
     "previous": "Back",
     "next": "Next",
@@ -194,26 +212,17 @@
     "firstPage": "Open first page",
     "back": "Back to templates",
     "templateName": "AgentBox template",
-    "id": "Record ID",
     "activeHint": "Inactive templates cannot be selected.",
     "enable": "Enable",
     "disable": "Disable",
-    "disableConfirmTitle": "Disable this template?",
-    "disableConfirmHint": "The template will no longer be available for selection. Existing sessions will keep running.",
     "enabled": "Template {name} enabled",
     "disabled": "Template {name} disabled",
-    "save": "Save",
-    "saved": "Description saved",
     "delete": "Delete",
-    "confirmTitle": "Delete this catalog record?",
-    "confirmHint": "AgentBox keeps the template, its tags and builds. Accepted sessions are not affected.",
     "confirm": "Delete record",
     "cancel": "Cancel",
     "deleted": "Template {name} deleted",
     "notFoundTitle": "Template not found",
     "notFoundHint": "The record may have been deleted.",
-    "invalidAddressTitle": "Invalid template address",
-    "invalidAddressHint": "The link must contain a record ID.",
     "newHint": "Orpheus checks the template and tag in the AgentBox project before adding the record.",
     "nameHint": "Project template alias. You can include a team slug, for example, {example}.",
     "nameExample": "team/name",
@@ -235,7 +244,12 @@
       "gone": "The template has already been deleted.",
       "origin": "The browser address does not match the Orpheus public URL; the change was rejected.",
       "failed": "Could not save the change: {message}"
-    }
+    },
+    "disableTitle": "Disable template “{name}”?",
+    "disableHint": "The template will no longer be available for selection. Existing sessions will keep running.",
+    "deleteTitle": "Delete template “{name}”?",
+    "deleteHint": "AgentBox keeps the template, its tags and builds. Accepted sessions are not affected.",
+    "fixedHint": "The template and tag cannot be changed. To use another tag, add a new record."
   },
   "session": {
     "back": "Back to sessions",
@@ -251,7 +265,9 @@
     "sandbox": "Sandbox",
     "template": "Template",
     "sandboxId": "Sandbox ID",
-    "workspace": "Workspace"
+    "workspace": "Workspace",
+    "notFoundTitle": "Session not found",
+    "notFoundHint": "Check the address or choose another session from the list."
   },
   "usage": {
     "input": "Input",
@@ -275,7 +291,9 @@
     "stopReason": "Stop reason",
     "tokens": "Tokens",
     "hooks": "Hooks",
-    "exitCode": "Exit code"
+    "exitCode": "Exit code",
+    "notFoundTitle": "Run not found",
+    "notFoundHint": "This session has no such run."
   },
   "history": {
     "title": "Conversation",
@@ -292,7 +310,8 @@
     "input": "Input",
     "output": "Output",
     "noOutput": "No output reported",
-    "truncated": "Output truncated · original size: {bytes} bytes"
+    "truncated": "Output truncated · original size: {bytes} bytes",
+    "loadFailed": "Could not load messages. Use the button below the conversation to try again."
   },
   "broker": {
     "byId": "By service UUID",
@@ -384,13 +403,8 @@
   },
   "services": {
     "add": "Add service",
-    "search": "Search by name or code",
-    "noItems": "No services",
-    "start": "Add a service to make it available for selection.",
-    "noMatch": "Try another name or code.",
+    "search": "Search by name, code or description",
     "back": "Back to services",
-    "missing": "Service not found",
-    "missingHint": "Check the address. The record may have been deleted.",
     "name": "Name",
     "code": "Code",
     "description": "Description",
@@ -398,6 +412,7 @@
     "auth": "Broker authentication",
     "direct": "Direct",
     "broker": "Broker",
+    "brokerRecommended": "Broker (recommended)",
     "directHint": "The sandbox receives the service address and permanent credentials.",
     "brokerHint": "The sandbox receives the broker address and a session token. The broker supplies the permanent credentials.",
     "basic": "Basic",
@@ -420,7 +435,10 @@
     "multiline": "Multiline secret entered",
     "clear": "Clear",
     "interrupt": "Running clients will lose broker access to this service immediately.",
-    "lineEndings": "Edited text uses the first stored line ending. New values use LF.",
+    "lineEndings": "The stored text mixes line endings. Editing it makes them all match the first one.",
+    "lines": "{n} line | {n} lines",
+    "multipleLines": "Enter several lines",
+    "singleLine": "Back to one line",
     "basicHint": "Basic uses the username and password fields. Saving removes other fields.",
     "keysHint": "Add one field per secret. Leave empty for a service without credentials.",
     "singleHint": "Specify one field for the service key.",
@@ -428,15 +446,8 @@
     "removeKey": "Remove credential {n}",
     "reuse": "Saved secrets will be used with the new settings.",
     "expose": "The next process will receive them directly in its environment.",
-    "save": "Save",
-    "reset": "Discard changes",
-    "cancel": "Cancel",
-    "delete": "Delete service",
-    "confirm": "Delete service “{code}”?",
-    "deleteHint": "This deletes the database record and its secrets. If the deployment defines the same code, that configuration takes effect again.",
-    "deleted": "Service deleted",
-    "saved": "Service saved",
-    "check": "Check the highlighted fields.",
+    "deleteHint": "The service and its secrets will be permanently deleted. Check which workflows use this service before deleting it.",
+    "deleted": "Service {name} deleted",
     "failed": "Could not apply the changes. Try again.",
     "codeError": "Use a unique code starting with a lowercase Latin letter. Only lowercase letters, digits, underscores and hyphens are allowed.",
     "endpointError": "Enter an HTTP or HTTPS address without credentials, query or fragment.",
@@ -458,28 +469,39 @@
     "harnessEnvironment": "Harness environment",
     "unknownEnvironment": "No data",
     "emptyEnvironment": "None supplied",
-    "runScope": "These services are available to before_run and after_run hooks only."
+    "runScope": "These services are available to before_run and after_run hooks only.",
+    "codeHint": "Workflows select the service by its code. It cannot be changed later.",
+    "emptyTitle": "No services",
+    "emptyHint": "Add a service to make it available for selection.",
+    "notFoundTitle": "Service not found",
+    "notFoundHint": "Check the address. The record may have been deleted.",
+    "deleteTitle": "Delete service “{name}”?",
+    "created": "Service {name} added"
   },
   "catalog": {
     "name": "Name",
     "id": "Record ID",
-    "search": "Name contains",
-    "searchPlaceholder": "Part of the name",
+    "search": "Search by name",
     "emptyFiltered": "Nothing matches these filters.",
     "choose": "Choose an account",
     "required": "Required field.",
     "invalidField": "Check this value.",
     "failed": "Could not save: {message}",
-    "saved": "Saved",
-    "deleted": "Record deleted",
+    "saved": "Changes saved",
     "save": "Save",
     "saving": "Saving…",
-    "notFound": "Record not found",
-    "disableConfirm": "Disable this record?",
-    "deleteConfirm": "Delete this record?",
     "pages": "Catalog pages",
     "loadFailed": "Could not load accounts.",
-    "more": "Load more"
+    "more": "Load more",
+    "nothingFound": "Nothing found",
+    "showAll": "Show all",
+    "noActive": "No active records",
+    "noInactive": "No inactive records",
+    "discard": "Discard changes",
+    "leaveTitle": "Leave without saving?",
+    "leaveHint": "Your changes on this page will be lost.",
+    "leave": "Leave",
+    "stay": "Keep editing"
   },
   "accounts": {
     "title": "LLM accounts",
@@ -507,7 +529,7 @@
     "invalidAuth": "Enter a JSON object up to 1 MiB.",
     "authConflict": "The authorization file has changed. Your edits are kept. Reload the current file before saving again.",
     "inUse": "This account is used by a profile or session. Disable it or move the profiles first; session references cannot be removed here.",
-    "noStores": "Configure a credential store in TOML to create an account with an authorization file.",
+    "noStores": "No credential store is available. Ask an administrator to set one up to create an account with an authorization file.",
     "emptyTitle": "No LLM accounts",
     "emptyHint": "Add an account to create model profiles.",
     "activeHint": "Disabling blocks new sessions through this account. Existing sessions keep running.",
@@ -515,7 +537,16 @@
     "notFoundHint": "The account may have been deleted. Return to the list to choose another.",
     "chooseStore": "Choose a credential store",
     "loadingLimits": "Loading limits…",
-    "limitsFailed": "Could not load limits. Refresh to try again."
+    "limitsFailed": "Could not load limits. Refresh to try again.",
+    "currentKey": "Current key:",
+    "notFoundTitle": "Account not found",
+    "created": "Account {name} added",
+    "deleted": "Account {name} deleted",
+    "enabled": "Account {name} enabled",
+    "disabled": "Account {name} disabled",
+    "disableTitle": "Disable account “{name}”?",
+    "disableHint": "New sessions through this account will be blocked, including all its profiles. Existing sessions keep running.",
+    "deleteTitle": "Delete account “{name}”?"
   },
   "profiles": {
     "title": "Model profiles",
@@ -539,6 +570,15 @@
     "emptyHint": "Add a profile and choose an LLM account and model.",
     "activeHint": "Disabling blocks new sessions with this profile. Existing sessions keep running.",
     "deleteHint": "Existing sessions retain their execution settings and account. This name will no longer be available for new sessions.",
-    "notFoundHint": "The profile may have been deleted. Return to the list to choose another."
+    "notFoundHint": "The profile may have been deleted. Return to the list to choose another.",
+    "default": "Default",
+    "notFoundTitle": "Profile not found",
+    "created": "Profile {name} added",
+    "deleted": "Profile {name} deleted",
+    "enabled": "Profile {name} enabled",
+    "disabled": "Profile {name} disabled",
+    "disableTitle": "Disable profile “{name}”?",
+    "disableHint": "New sessions with this profile will be blocked. Existing sessions keep running.",
+    "deleteTitle": "Delete profile “{name}”?"
   }
 }

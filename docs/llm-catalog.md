@@ -1,7 +1,8 @@
 # LLM accounts and model profiles
 
 Settings → LLM accounts keeps the quota cards, including reset windows, freshness
-and available resets. Filter by activity or name and use the page controls. Click
+and available resets. Filter by activity or name; the search applies
+while you type. Click
 a card to edit its name, authorization or activity. Codex subscription accounts, OpenCode
 Console accounts and global Kimi Coding Plan keys show the windows their
 provider reports. An OpenCode Console workspace with credits only can report
@@ -37,6 +38,10 @@ An inactive account makes all its profiles unavailable. Deletion requires explic
 confirmation. An account referenced by any profile or session cannot be deleted.
 Deleting an unreferenced account removes its API key from the database; its S3
 file remains in the credential store.
+
+Save stays disabled until something changes. An open record refreshes in the background
+without touching your edits, and leaving a page with unsaved edits asks for confirmation.
+This applies to every settings section.
 
 Catalogs are paginated. Session descriptions are resolved by exact visible profile
 names independently of the catalog's first page; catalog failures do not block

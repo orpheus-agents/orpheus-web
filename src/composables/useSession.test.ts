@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { get } from '../api/client'
+import { ApiError, get } from '../api/client'
 import { run, session, sid, rid } from '../test/fixtures'
 import { useSession } from './useSession'
 import type { Run, Session } from '../api/generated'
 
-vi.mock('../api/client', () => ({ get: vi.fn() }))
+vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn() }))
+
 let wrapper: ReturnType<typeof mount>
 afterEach(() => { wrapper?.unmount(); vi.resetAllMocks() })
 it('loads a known run in parallel and keeps the session and the shown run when selecting another run', async () => {
@@ -44,6 +45,15 @@ it('keeps the latest run loaded when its explicit URL is selected', async () => 
   await flushPromises()
   expect(state.run.value).toBe(original)
   expect(get).toHaveBeenCalledTimes(2)
+})
+it('separates a run that does not exist from a lost connection', async () => {
+  vi.mocked(get).mockImplementation(async (path) => { if (path.endsWith('/{rid}')) throw new ApiError(404); return session() })
+  let state!: ReturnType<typeof useSession>
+  wrapper = mount(defineComponent({ setup() { state = useSession(ref(sid), ref('unknown')); return () => null } }))
+  await flushPromises()
+  expect(state.missing.value).toBe(false)
+  expect(state.runMissing.value).toBe(true)
+  expect(state.disconnected.value).toBe(false)
 })
 it('does not hide an initial session failure behind an idle run loader and can retry', async () => {
   vi.mocked(get).mockRejectedValueOnce(new Error('session failed'))

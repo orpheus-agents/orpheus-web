@@ -82,6 +82,10 @@ function onFocusout(event: FocusEvent) {
   }
   open.value = false
 }
+/** WebKit does not focus a pressed button, so the menu would lose focus and close before the click. Focus stays where it is instead. */
+function onMousedown(event: MouseEvent) {
+  if (open.value && !(event.target instanceof HTMLInputElement)) event.preventDefault()
+}
 function onDocumentClick(event: MouseEvent) {
   if (!root.value?.contains(event.target as Node)) open.value = false
 }
@@ -89,7 +93,7 @@ onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 </script>
 <template>
-  <div ref="root" class="relative" @keydown="onKeydown" @focusout="onFocusout">
+  <div ref="root" class="relative" @keydown="onKeydown" @focusout="onFocusout" @mousedown="onMousedown">
     <button
       :id="fieldId"
       ref="trigger"
@@ -102,7 +106,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-controls="`${id}-list`"
-      @click="open ? hide() : show()"
+      @click="open ? hide(true) : show()"
     >
       <template v-if="text === undefined"><component :is="icon" class="h-4 w-4" aria-hidden="true" /></template>
       <template v-else><span class="truncate">{{ text }}</span><ChevronDown class="h-4 w-4 shrink-0 text-muted" aria-hidden="true" /></template>

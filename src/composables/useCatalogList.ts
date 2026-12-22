@@ -3,6 +3,7 @@ import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from '
 import { ApiError } from '../api/client'
 import type { operations } from '../api/generated'
 import { useResource } from './useResource'
+import { useTypingDelay } from './useTypingDelay'
 
 export const CATALOG_ACTIVITY = ['true', 'false', 'all'] as const
 export type CatalogActivity = (typeof CATALOG_ACTIVITY)[number]
@@ -36,7 +37,7 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
   watch(() => state.value.search, (search) => { filters.search = search }, { immediate: true })
 
   // Filters and page size restart the walk from the first page.
-  function filtered(change: { activity?: CatalogActivity; search?: string; limit?: number }): LocationQueryRaw {
+  function query(change: { activity?: CatalogActivity; search?: string; limit?: number }): LocationQueryRaw {
     const { activity, search, limit } = { ...state.value, ...change }
     return {
       active: activity === 'true' ? undefined : activity,
@@ -50,6 +51,16 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
     () => (route.name === name ? JSON.stringify(state.value.request) : null),
     { interval: 30_000, keep: () => true },
   )
+  function replace(change: Parameters<typeof query>[0]) {
+    typing.cancel()
+    return router.replace({ query: query({ search: filters.search, ...change }) })
+  }
+  const search = () => replace({})
+  const typing = useTypingDelay(() => { if (route.name === name) void search() })
+  watch(() => filters.search, (value) => {
+    if (value !== state.value.search) typing.restart()
+    else typing.cancel()
+  })
   watch(resource.data, (data) => {
     if (data && data.prev_cursor === null && state.value.page !== 1) void router.replace({ query: { ...route.query, page: undefined } })
   })
@@ -58,11 +69,14 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
     filters,
     state,
     invalidCursor: computed(() => resource.error.value instanceof ApiError && resource.error.value.problem?.code === 'invalid_cursor'),
-    search: () => router.replace({ query: filtered({ search: filters.search }) }),
-    changeActivity: (activity: CatalogActivity) => router.replace({ query: filtered({ activity }) }),
-    changeLimit: (limit: number) => router.replace({ query: filtered({ limit }) }),
-    firstPage: () => router.replace({ query: filtered({}) }),
-    next: (cursor: string) => router.push({ query: { ...filtered({}), cursor, page: state.value.page + 1 } }),
-    previous: (cursor: string) => router.push({ query: { ...filtered({}), cursor, page: state.value.page > 2 ? state.value.page - 1 : undefined } }),
+    /** The list hides some records: an empty page does not mean an empty catalog. */
+    filtered: computed(() => state.value.activity !== 'all' || !!state.value.search.trim()),
+    search,
+    changeActivity: (activity: CatalogActivity) => replace({ activity }),
+    changeLimit: (limit: number) => replace({ limit }),
+    firstPage: () => replace({}),
+    showAll: () => replace({ activity: 'all', search: '' }),
+    next: (cursor: string) => router.push({ query: { ...query({}), cursor, page: state.value.page + 1 } }),
+    previous: (cursor: string) => router.push({ query: { ...query({}), cursor, page: state.value.page > 2 ? state.value.page - 1 : undefined } }),
   }
 }

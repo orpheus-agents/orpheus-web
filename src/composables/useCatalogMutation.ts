@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '../api/client'
 import { useToasts } from './useToasts'
 
+/** One kind of write with its pending state and field errors; report its success through the returned `push`. */
 export function useCatalogMutation() {
   const pending = ref(false)
   const fieldErrors = ref<Record<string, string>>({})
@@ -26,9 +27,9 @@ export function useCatalogMutation() {
         }
         if (error instanceof ApiError && error.problem?.code === 'profile_exists') fieldErrors.value.name = t('profiles.exists')
         if (!Object.keys(fieldErrors.value).length) {
-          if (error instanceof ApiError && error.problem?.code === 'account_in_use') push(t('accounts.inUse'))
-          else if (error instanceof ApiError && error.status === 409) push(t('accounts.authConflict'))
-          else push(t('catalog.failed', { message: error instanceof ApiError ? error.message : t('common.retryHint') }))
+          if (error instanceof ApiError && error.problem?.code === 'account_in_use') push('error', t('accounts.inUse'))
+          else if (error instanceof ApiError && error.status === 409) push('error', t('accounts.authConflict'))
+          else push('error', t('catalog.failed', { message: error instanceof ApiError ? error.message : t('common.retryHint') }))
         }
       }
       return { ok: false }
@@ -36,5 +37,5 @@ export function useCatalogMutation() {
       pending.value = false
     }
   }
-  return { pending, fieldErrors, run }
+  return { pending, fieldErrors, run, push }
 }

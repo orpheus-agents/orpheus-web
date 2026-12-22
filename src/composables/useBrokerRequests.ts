@@ -12,6 +12,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const invalid = computed(() => service.value === 'custom'
     && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(uuid.value))
   const errorsOnly = ref(false)
+  const filtered = ref(false) // describes the shown items, which outlive a filter change until the next response
   const codes = ref(new Map<string, string>())
   const services = computed(() => {
     const counts = new Map<string, number>()
@@ -24,7 +25,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
   const stale = ref(false)
   const error = shallowRef<unknown>(null)
   const updatedAt = ref<string | null>(null)
-  const { push } = useToasts()
+  const { push, clear } = useToasts()
   const { t } = useI18n()
   let onAppend: ((id: string) => void) | undefined
 
@@ -56,6 +57,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       if (append || firstPage) {
         items.value = append ? [...items.value, ...rows] : rows
         cursor.value = result.next_cursor
+        if (append) clear()
         if (append && rows[0]) append(rows[0].id)
       } else {
         // Reconcile late commits without advancing the manual cursor.
@@ -73,6 +75,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
         items.value = rows
       }
       for (const row of rows) codes.value.set(row.service_id, row.service_code ?? row.service_id)
+      filtered.value = service.value !== '' || errorsOnly.value
       updatedAt.value = new Date().toISOString()
       stale.value = false
       error.value = null
@@ -85,7 +88,7 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
           stale.value = false
         }
         error.value = cause
-        if (append) push(t('broker.loadFailed'))
+        if (append) push('error', t('broker.loadFailed'))
       }
       throw cause
     } finally {
@@ -106,6 +109,11 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
     refresh()
   }
 
+  function showAll() {
+    service.value = ''
+    errorsOnly.value = false
+  }
+
   watch([service, uuid, errorsOnly], () => {
     stale.value = updatedAt.value !== null
     error.value = null
@@ -124,6 +132,6 @@ export function useBrokerRequests(sid: string, rid: string, finished: Ref<boolea
       pending.value = false
     }
   })
-  return { service, uuid, invalid, errorsOnly, services, items, cursor, pending, stale, error,
+  return { service, uuid, invalid, errorsOnly, filtered, showAll, services, items, cursor, pending, stale, error,
     updatedAt, disconnected: computed(() => error.value !== null), refresh, more }
 }

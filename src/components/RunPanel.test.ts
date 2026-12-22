@@ -8,7 +8,7 @@ import RunPanel from './RunPanel.vue'
 
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn() }))
 vi.mock('../api/stream', () => ({ streamEvents: vi.fn() }))
-vi.mock('../composables/useToasts', () => ({ useToasts: () => ({ push: vi.fn() }) }))
+vi.mock('../composables/useToasts', () => ({ useToasts: () => ({ push: vi.fn(), clear: vi.fn() }) }))
 
 const brokerPath = '/api/v1/sessions/{sid}/runs/{rid}/broker-requests'
 const brokerCalls = () => vi.mocked(get).mock.calls.filter(([path]) => path === brokerPath).length

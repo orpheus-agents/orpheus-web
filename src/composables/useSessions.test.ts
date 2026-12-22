@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { get } from '../api/client'
+import { ApiError, get } from '../api/client'
 import { RunStatus, type operations } from '../api/generated'
 import { useSessions } from './useSessions'
 import { useSettings } from './useSettings'
 
-vi.mock('../api/client', () => ({ get: vi.fn() }))
+vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn() }))
 let wrapper: ReturnType<typeof mount>
 let state: ReturnType<typeof useSessions>
 const screen = defineComponent({ setup() { state = useSessions(); return () => null } })
@@ -27,6 +27,49 @@ beforeEach(() => {
   vi.mocked(get).mockResolvedValue({ items: [], next_cursor: 'next' })
 })
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); vi.resetAllMocks() })
+it('filters by substrings while typing, waits for a whole external key and forgets pending text when the list is left', async () => {
+  const router = await start('/sessions?cursor=c')
+  state.filters.model = 'gp'
+  await vi.advanceTimersByTimeAsync(200)
+  state.filters.model = 'gpt '
+  await vi.advanceTimersByTimeAsync(299)
+  expect(get).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(query()).toMatchObject({ model_contains: 'gpt', cursor: undefined })
+  // The space typed between two words must survive its own request.
+  expect(state.filters.model).toBe('gpt ')
+  state.filters.external_key = 'issue:4'
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(get).toHaveBeenCalledTimes(2)
+  state.filters.namespace = 'late'
+  await flushPromises()
+  wrapper.unmount()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(router.currentRoute.value.query).not.toHaveProperty('namespace')
+})
+it('tells a filtered list from an empty one and clears the filters without leaving past sessions', async () => {
+  const router = await start('/sessions?activity=inactive&period=7d&status=failed&namespace=x&external_key=k')
+  expect(state.filtered.value).toBe(true)
+  await state.showAll()
+  await flushPromises()
+  expect(router.currentRoute.value.query).toMatchObject({ activity: 'inactive', period: 'all' })
+  expect(query()).toMatchObject({ activity: 'inactive', namespace_contains: undefined, external_key: undefined, status: undefined })
+  expect(state.filtered.value).toBe(false)
+  await router.push('/sessions?activity=inactive&period=24h')
+  expect(state.filtered.value).toBe(true)
+  await router.push('/sessions?period=24h')
+  expect(state.filtered.value).toBe(false)
+})
+it('offers the first page instead of retrying a rejected cursor', async () => {
+  vi.mocked(get).mockRejectedValue(new ApiError(422))
+  await start('/sessions?namespace=x&cursor=old')
+  expect(state.invalidCursor.value).toBe(true)
+  vi.mocked(get).mockResolvedValue({ items: [], next_cursor: null })
+  await state.page()
+  await flushPromises()
+  expect(state.invalidCursor.value).toBe(false)
+  expect(query()).toMatchObject({ namespace_contains: 'x', cursor: undefined })
+})
 it('sends stored profile and substring filters, preserves them across pages, and resets the cursor on apply', async () => {
   const router = await start('/sessions?namespace=TEAM&profile=default&model=GPT%25_')
   expect(state.filters).toMatchObject({ namespace: 'TEAM', profile: 'default', model: 'GPT%_' })
@@ -40,7 +83,7 @@ it('sends stored profile and substring filters, preserves them across pages, and
   Object.assign(state.filters, { namespace: ' ', profile: '', model: '  mini  ' })
   await state.apply()
   await flushPromises()
-  expect(router.currentRoute.value.query).toMatchObject({ model: 'mini' })
+  expect(router.currentRoute.value.query).toMatchObject({ model: '  mini  ' })
   expect(query()).toMatchObject({ model_contains: 'mini', namespace_contains: undefined, profile: undefined, cursor: undefined })
 })
 it.each(['24h', '7d', '30d'])('rolls %s on polling and reload while pinning cursors to the successful page window', async (period) => {

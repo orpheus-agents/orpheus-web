@@ -9,6 +9,9 @@ import { history, message, rid, sid, timestamp } from '../test/fixtures'
 import { HistorySnapshotExpired } from '../events/history'
 
 vi.mock('../api/client', async (original) => ({ ...(await original<typeof import('../api/client')>()), get: vi.fn() }))
+const push = vi.fn()
+const clear = vi.fn()
+vi.mock('./useToasts', () => ({ useToasts: () => ({ push, clear }) }))
 vi.mock('../api/stream', () => ({ streamEvents: vi.fn() }))
 const fetchPage = vi.mocked(get)
 const streams = vi.mocked(streamEvents)
@@ -134,10 +137,10 @@ it('renews an invalid stream cursor and releases an outstanding page request', a
   expect(fetchPage).toHaveBeenCalledTimes(4)
   expect(state.error.value).toBe(null)
 })
-it('resets reconnect backoff after successful connections without hiding page failures', async () => {
+it('resets reconnect backoff after successful connections and reports a failed page until it loads', async () => {
   const failures: ((cause: unknown) => void)[] = []
   fetchPage.mockResolvedValueOnce({ items: [], next_cursor: 'next', event_cursor: '10' })
-    .mockRejectedValueOnce(new Error('page failed'))
+    .mockRejectedValueOnce(new Error('page failed')).mockResolvedValueOnce(history())
   streams.mockImplementation(async (_sid, _cursor, _signal, _receive, connected) => {
     connected()
     await new Promise<void>((_resolve, reject) => failures.push(reject))
@@ -159,8 +162,12 @@ it('resets reconnect backoff after successful connections without hiding page fa
   failures[6](new Error('disconnected'))
   await flushPromises()
   await vi.advanceTimersByTimeAsync(2000)
-  expect(state.error.value).toMatchObject({ message: 'page failed' })
-  expect(fetchPage).toHaveBeenCalledTimes(2)
+  expect(push).toHaveBeenCalledExactlyOnceWith('error', expect.stringContaining('Could not load messages'))
+  expect(state.error.value).toBeNull()
+  expect(clear).not.toHaveBeenCalled()
+  await state.more()
+  expect(clear).toHaveBeenCalledOnce()
+  expect(fetchPage).toHaveBeenCalledTimes(3)
 })
 it('shows initial snapshot failures as page errors and renews a typed buffer overflow', async () => {
   fetchPage.mockRejectedValueOnce(new Error('snapshot failed')).mockResolvedValue(history())

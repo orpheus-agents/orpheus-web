@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** An empty or failed page or list; the slot holds the action that leads out of it. */
 defineProps<{ title: string; hint?: string }>()
 // A Bayer-dithered field fading to the right, the empty-state texture from branding/interface.md.
 const BAYER = [
@@ -21,5 +22,6 @@ const dots = Array.from({ length: COLUMNS * ROWS }, (_, index) => ({
     </svg>
     <p class="text-sm font-medium text-ink">{{ title }}</p>
     <p v-if="hint" class="max-w-sm text-xs text-muted">{{ hint }}</p>
+    <div v-if="$slots.default" class="mt-2"><slot /></div>
   </div>
 </template>

@@ -64,3 +64,18 @@ it('allows ordinary blur to leave the search instead of stealing focus back', as
   expect(wrapper.get('button[aria-haspopup]').attributes('aria-expanded')).toBe('false')
   wrapper.unmount()
 })
+
+it('keeps focus in the search while the menu is pressed and returns it when the trigger closes the menu', async () => {
+  const wrapper = factory(true)
+  const trigger = wrapper.get<HTMLButtonElement>('button[aria-haspopup]')
+  const press = (element: Element) => element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  expect(press(trigger.element)).toBe(true)
+  await trigger.trigger('click')
+  expect(press(wrapper.get('input').element)).toBe(true)
+  expect(press(wrapper.get('[role=option]').element)).toBe(false)
+  expect(press(trigger.element)).toBe(false)
+  await trigger.trigger('click')
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(trigger.element)
+  wrapper.unmount()
+})

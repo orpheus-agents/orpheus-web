@@ -1,17 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import type { Template } from '../api/generated'
+import { useRowLink } from '../composables/useRowLink'
+import ActiveBadge from './ActiveBadge.vue'
 defineProps<{ templates: Template[] }>()
 const { t } = useI18n()
-const router = useRouter()
-// The name link handles its own input; the rest of the row opens the card.
-function open(id: string, event: MouseEvent) {
-  if ((event.target as HTMLElement).closest('a, button, input, label') || window.getSelection()?.toString()) return
-  const to = router.resolve({ name: 'template', params: { id } })
-  if (event.metaKey || event.ctrlKey) window.open(to.href, '_blank', 'noopener')
-  else void router.push(to)
-}
+const open = useRowLink()
 </script>
 <template>
   <div class="overflow-x-auto">
@@ -19,26 +13,19 @@ function open(id: string, event: MouseEvent) {
       <thead>
         <tr>
           <th>{{ t('templates.name') }}</th>
-          <th>{{ t('templates.description') }}</th>
+          <th class="max-sm:hidden">{{ t('templates.description') }}</th>
           <th>{{ t('templates.state') }}</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="template in templates" :key="template.id" class="cursor-pointer" @click="open(template.id, $event)">
+        <tr v-for="template in templates" :key="template.id" class="cursor-pointer" @click="open({ name: 'template', params: { id: template.id } }, $event)">
           <td>
-            <RouterLink :to="{ name: 'template', params: { id: template.id } }" class="font-mono text-accent-ink hover:underline">
-              {{ template.name }}
-            </RouterLink>
+            <RouterLink :to="{ name: 'template', params: { id: template.id } }" class="font-mono text-[13px] font-semibold text-accent-ink wrap-anywhere hover:underline">{{ template.name }}</RouterLink>
           </td>
-          <td class="max-w-md">
+          <td class="max-w-md max-sm:hidden">
             <p class="line-clamp-2" :class="{ 'text-muted': !template.description }">{{ template.description ?? t('common.notSet') }}</p>
           </td>
-          <td class="whitespace-nowrap">
-            <span class="inline-flex items-center gap-2 font-mono text-xs" :class="template.active ? 'font-semibold text-ink' : 'text-muted'">
-              <span class="marker" :class="template.active ? 'bg-accent' : 'border border-muted'" aria-hidden="true" />
-              {{ template.active ? t('templates.active') : t('templates.inactive') }}
-            </span>
-          </td>
+          <td><ActiveBadge :active="template.active" /></td>
         </tr>
       </tbody>
     </table>

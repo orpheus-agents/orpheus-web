@@ -32,8 +32,7 @@ const { items, loading, loadingMore, disconnected, error, next, trimmed, more, r
     <PageState v-if="loading || (error && !items.length)" class="border-0" :loading="loading" :error="error" @retry="refresh" />
     <EmptyState v-else-if="!items.length" :title="t('history.empty')" />
     <HistoryRow v-for="item in items" :key="entity(item).id" :item="item" />
-    <div v-if="next" class="flex flex-col items-center gap-2 border-t border-line p-4">
-      <p v-if="error" class="text-xs text-danger-ink" role="alert">{{ t('common.requestFailed') }}</p>
+    <div v-if="next" class="border-t border-line p-4 text-center">
       <button class="button" :disabled="loadingMore" @click="more">{{ t('history.more') }}</button>
     </div>
   </div>

@@ -1,11 +1,15 @@
 import { onUnmounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ApiError, get } from '../api/client'
 import { streamEvents } from '../api/stream'
 import { RunEventType, SandboxEventType } from '../api/generated'
 import { HistorySnapshotExpired, HistoryWindow, type HistoryItem } from '../events/history'
 import { usePolling } from './usePolling'
+import { useToasts } from './useToasts'
 
 export function useHistory(sid: Ref<string>, rid: Ref<string>, changed: () => void) {
+  const { t } = useI18n()
+  const { push, clear } = useToasts()
   const items = shallowRef<HistoryItem[]>([])
   const loading = ref(true),
     loadingMore = ref(false),
@@ -99,10 +103,10 @@ export function useHistory(sid: Ref<string>, rid: Ref<string>, changed: () => vo
       })
       if (signal.aborted || model !== current) return
       model.page(page)
-      error.value = null
+      clear()
       publish()
-    } catch (cause) {
-      if (!signal.aborted && model === current) error.value = cause
+    } catch {
+      if (!signal.aborted && model === current) push('error', t('history.loadFailed'))
     } finally {
       if (model === current) loadingMore.value = false
     }

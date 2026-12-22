@@ -1,50 +1,66 @@
-import { computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { get, send } from '../api/client'
 import { createFileAccount } from '../api/accountAuth'
 import { CreateLLMAccountAuth_mode, CreateLLMAccountHarness, type LlmAccountDetails } from '../api/generated'
 import { useCatalogMutation } from './useCatalogMutation'
+import { useDraft } from './useDraft'
 import { useResource } from './useResource'
-import { useToasts } from './useToasts'
+import { forgetUnsavedChanges } from './useUnsavedChanges'
 
 export function validAuthJSON(text: string) {
   if (new TextEncoder().encode(text).length > 1024 * 1024) return false
   try { const value: unknown = JSON.parse(text); return value !== null && typeof value === 'object' && !Array.isArray(value) } catch { return false }
 }
-export function useAccountForm(record: LlmAccountDetails | undefined, saved: () => void) {
+// An empty choice is the placeholder. The manual option uses null so every native ID stays selectable.
+const fields = (record?: LlmAccountDetails) => ({
+  name: record?.name ?? '', harness: CreateLLMAccountHarness.codex, auth_mode: CreateLLMAccountAuth_mode.account, active: true,
+  providerChoice: '' as string | null, customProviderId: '', credential_store: '', auth_file: '', api_key: '',
+})
+export function useAccountForm(record: () => LlmAccountDetails | undefined, saved: (record: LlmAccountDetails) => void) {
   const { t } = useI18n()
-  const { push } = useToasts()
   const router = useRouter()
-  const mutation = useCatalogMutation()
-  // An empty choice is the placeholder. The manual option uses null so every native ID stays selectable.
-  const form = reactive({ name: record?.name ?? '', harness: CreateLLMAccountHarness.codex, auth_mode: CreateLLMAccountAuth_mode.account, active: true, providerChoice: '' as string | null, customProviderId: '', credential_store: '', auth_file: '', api_key: '' })
-  const needsProvider = computed(() => !record && form.harness === CreateLLMAccountHarness.opencode && form.auth_mode === CreateLLMAccountAuth_mode.api_key)
-  const stores = useResource((signal) => get('/api/v1/credential-stores', { signal }), () => record ? null : 'credential-stores', { interval: 30_000 })
+  const { push, ...mutation } = useCatalogMutation()
+  const { form, dirty, reset } = useDraft(record, fields)
+  const needsProvider = computed(() => !record() && form.value.harness === CreateLLMAccountHarness.opencode && form.value.auth_mode === CreateLLMAccountAuth_mode.api_key)
+  const stores = useResource((signal) => get('/api/v1/credential-stores', { signal }), () => record() ? null : 'credential-stores', { interval: 30_000 })
+  function validate() {
+    const { name, auth_mode, credential_store, auth_file, api_key, providerChoice, customProviderId } = form.value
+    const errors: Record<string, string> = {}
+    if (!name.trim()) errors.name = t('catalog.required')
+    if (record()) return errors
+    if (auth_mode === CreateLLMAccountAuth_mode.account) {
+      if (!credential_store) errors.credential_store = t('catalog.required')
+      if (!validAuthJSON(auth_file)) errors.auth_file = t('accounts.invalidAuth')
+    } else if (!api_key.trim()) errors.api_key = t('catalog.required')
+    if (needsProvider.value && !(providerChoice ?? customProviderId.trim())) errors.provider = t('catalog.required')
+    return errors
+  }
   async function submit() {
-    mutation.fieldErrors.value = {}
-    if (!form.name.trim()) mutation.fieldErrors.value.name = t('catalog.required')
-    if (!record && form.auth_mode === CreateLLMAccountAuth_mode.account) {
-      if (!form.credential_store) mutation.fieldErrors.value.credential_store = t('catalog.required')
-      if (!validAuthJSON(form.auth_file)) mutation.fieldErrors.value.auth_file = t('accounts.invalidAuth')
-    }
-    const provider = form.providerChoice ?? form.customProviderId.trim()
-    if (needsProvider.value && !provider) mutation.fieldErrors.value.provider = t('catalog.required')
-    if (!record && form.auth_mode === CreateLLMAccountAuth_mode.api_key && !form.api_key.trim()) mutation.fieldErrors.value.api_key = t('catalog.required')
+    mutation.fieldErrors.value = validate()
     if (Object.keys(mutation.fieldErrors.value).length) return
+    const { harness, auth_mode, active, credential_store, auth_file, api_key, providerChoice, customProviderId } = form.value
+    const name = form.value.name.trim()
+    const current = record()
     const result = await mutation.run((signal) => {
-      if (record) return send('patch', '/api/v1/llm-accounts/{id}', { signal, path: { id: record.id }, body: { name: form.name.trim() } })
-      const body = { name: form.name.trim(), harness: form.harness, auth_mode: form.auth_mode, active: form.active }
-      return form.auth_mode === CreateLLMAccountAuth_mode.account
-        ? createFileAccount({ ...body, credential_store: form.credential_store }, form.auth_file, signal)
-        : send('post', '/api/v1/llm-accounts', { signal, body: { ...body, ...(needsProvider.value && { provider }), api_key: form.api_key } })
+      if (current) return send('patch', '/api/v1/llm-accounts/{id}', { signal, path: { id: current.id }, body: { name } })
+      const body = { name, harness, auth_mode, active }
+      return auth_mode === CreateLLMAccountAuth_mode.account
+        ? createFileAccount({ ...body, credential_store }, auth_file, signal)
+        : send('post', '/api/v1/llm-accounts', { signal, body: { ...body, ...(needsProvider.value && { provider: providerChoice ?? customProviderId.trim() }), api_key } })
     })
-    if (result.ok) {
-      form.api_key = ''; form.auth_file = ''
-      push(t('catalog.saved'))
-      if (record) saved()
-      else await router.push({ name: 'account', params: { id: result.value.id } })
+    if (!result.ok) return
+    if (current) {
+      reset(result.value)
+      saved(result.value)
+      push('success', t('catalog.saved'))
+    } else {
+      reset()
+      forgetUnsavedChanges()
+      push('success', t('accounts.created', { name }))
+      await router.push({ name: 'account', params: { id: result.value.id } })
     }
   }
-  return { ...mutation, form, needsProvider, stores, submit }
+  return { ...mutation, form, dirty, reset, needsProvider, stores, submit }
 }

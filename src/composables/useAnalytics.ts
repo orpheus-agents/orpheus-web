@@ -38,7 +38,7 @@ export function useAnalytics() {
     { immediate: true },
   )
   function apply() {
-    return router.replace({ query: { ...filters, namespace: filters.namespace || undefined } })
+    return router.replace({ query: { ...filters, namespace: filters.namespace.trim() || undefined } })
   }
   function changeWindow() {
     filters.bucket = filters.window === Window.Value24h ? Bucket.hour : Bucket.day

@@ -1,6 +1,6 @@
 import { computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { get } from '../api/client'
+import { ApiError, get } from '../api/client'
 import {
   RunStatus,
   PathsApiV1SessionsGetParametersQueryActivity as Activity,
@@ -10,6 +10,7 @@ import {
 } from '../api/generated'
 import { useResource } from './useResource'
 import { useSettings } from './useSettings'
+import { useTypingDelay } from './useTypingDelay'
 import { fromZonedInput, toZonedInput } from '../format'
 
 export function useSessions() {
@@ -50,7 +51,7 @@ export function useSessions() {
     },
     { immediate: true },
   )
-  const query = computed<operations['list_sessions']['parameters']['query']>(() => {
+  const query = computed<NonNullable<operations['list_sessions']['parameters']['query']>>(() => {
     const q = route.query
     const inactive = q.activity === Activity.inactive
     return {
@@ -81,19 +82,31 @@ export function useSessions() {
       filters.to = fromZonedInput(value, timeZone.value)
     },
   })
-  async function apply() {
-    await router.replace({
+  const written = (value: string) => value.trim() ? value : undefined
+  function apply() {
+    typing.cancel()
+    return router.replace({
       query: {
         ...filters,
-        namespace: filters.namespace.trim() || undefined,
+        namespace: written(filters.namespace),
         profile: filters.profile || undefined,
-        model: filters.model.trim() || undefined,
-        external_key: filters.external_key || undefined,
+        model: written(filters.model),
+        external_key: filters.external_key.trim() || undefined,
         status: filters.status || undefined,
         from: filters.period === 'custom' ? filters.from || undefined : undefined,
         to: filters.period === 'custom' ? filters.to || undefined : undefined,
       },
     })
+  }
+  // Substrings filter the list while typing. The external key is an exact match and waits for the whole value.
+  const typing = useTypingDelay(() => { if (route.name === 'sessions') void apply() })
+  watch(() => [filters.namespace, filters.model], ([namespace, model]) => {
+    if (written(namespace) !== written(string(route.query.namespace)) || written(model) !== written(string(route.query.model))) typing.restart()
+    else typing.cancel()
+  })
+  function showAll() {
+    Object.assign(filters, { namespace: '', profile: '', model: '', external_key: '', status: '', period: 'all', from: '', to: '' })
+    return apply()
   }
   function changeActivity(activity: Activity) {
     filters.activity = activity
@@ -132,9 +145,18 @@ export function useSessions() {
     filters,
     statuses: computed(() => availableStatuses(filters.activity)),
     apply,
+    showAll,
+    /** The list hides some sessions: an empty page does not mean there are none. */
+    filtered: computed(() => {
+      const { namespace_contains, profile, model_contains, external_key, status, last_run_created_from } = query.value
+      const recent = query.value.activity === Activity.inactive && relativeDays(route.query.period) > 0
+      return [namespace_contains, profile, model_contains, external_key, status, last_run_created_from].some(Boolean) || recent
+    }),
     changeActivity,
     changePeriod,
     page,
     hasCursor: computed(() => !!route.query.cursor),
+    /** The address holds a cursor the API no longer accepts, so retrying cannot help. */
+    invalidCursor: computed(() => !!route.query.cursor && resource.error.value instanceof ApiError && resource.error.value.status === 422),
   }
 }

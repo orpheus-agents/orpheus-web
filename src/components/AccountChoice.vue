@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import type { useAccountOptions } from '../composables/useAccountOptions'
 import HeaderMenu from './HeaderMenu.vue'
 const accountId = defineModel<string>({ required: true })
-const props = defineProps<{ accounts: ReturnType<typeof useAccountOptions>; error?: string }>()
+const props = defineProps<{ accounts: ReturnType<typeof useAccountOptions>; hint?: string; error?: string }>()
 const { t } = useI18n()
 const id = useId()
 const { options, selected, current } = props.accounts
@@ -37,10 +37,11 @@ function end() { if (!options.moreError.value) void options.more() }
         </div>
       </template>
     </HeaderMenu>
-    <div :id="`${id}-hint`" class="mt-1 text-xs text-muted">
+    <div :id="`${id}-hint`" class="text-xs text-muted">
+      <p v-if="hint" class="field-hint">{{ hint }}</p>
       <p v-if="error" class="field-error">{{ error }}</p>
-      <p v-if="current && !current.active">{{ t('profiles.inactiveAccountHint') }}</p>
-      <p v-if="accountId && selected.error.value" class="flex items-center gap-2">
+      <p v-if="current && !current.active" class="mt-1.5 text-danger-ink">{{ t('profiles.inactiveAccountHint') }}</p>
+      <p v-if="accountId && selected.error.value" class="mt-1.5 flex items-center gap-2">
         {{ t('catalog.loadFailed') }}<button type="button" class="text-accent-ink underline" @click="selected.refresh">{{ t('common.retry') }}</button>
       </p>
     </div>

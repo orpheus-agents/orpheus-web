@@ -4,7 +4,7 @@ import {
   ServiceDetailsEnvironmentOneOf1From as From, type ServiceDetails,
 } from '../api/generated'
 import { sid, timestamp } from '../test/fixtures'
-import { assignment, credential, draft, serviceBody, servicePatch, validateRows } from './serviceDraft'
+import { assignment, credential, draft, serviceBody, servicePatch, validateRows, validateService, mixedEndings } from './serviceDraft'
 
 const service: ServiceDetails = {
   id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Reports', code: 'reports',
@@ -55,4 +55,38 @@ it('rejects duplicate assignments and requires a secret for new roles', () => {
   form.environment = [assignment('NOTE', 'literal', '')]
   form.credentials = []
   expect(validateRows(form, service)).toEqual(new Set(['environment', 'credentials']))
+})
+it('offers the broker for a new service and keeps the stored delivery of a saved one', () => {
+  expect(draft()).toMatchObject({ delivery: Delivery.broker, auth: Auth.bearer })
+  expect(draft(service).delivery).toBe(Delivery.direct)
+  expect(draft({ ...service, delivery: ServiceDetailsDelivery.broker, broker: { auth: Auth.header, header: 'X-Key' } }))
+    .toMatchObject({ delivery: Delivery.broker, auth: Auth.header, header: 'X-Key' })
+})
+it('names missing and malformed fields before asking the server', () => {
+  const form = draft()
+  form.environment[0].name = 'URL'
+  expect(validateService(form)).toEqual(new Set(['name', 'description', 'code', 'endpoint', 'credentials']))
+  form.delivery = Delivery.direct
+  Object.assign(form, { name: 'Reports', description: 'Reports', code: 'reports-2', endpoint: 'https://reports.example/v1' })
+  expect(validateService(form)).toEqual(new Set())
+  for (const endpoint of ['ftp://a.test', 'https://user:pass@a.test', 'https://a.test?x=1', 'https://a.test/#top', 'a.test']) {
+    expect(validateService({ ...form, endpoint }), endpoint).toEqual(new Set(['endpoint']))
+  }
+  expect(validateService({ ...form, code: 'Reports' })).toEqual(new Set(['code']))
+  expect(validateService({ ...draft(service), delivery: Delivery.broker, auth: Auth.header, header: ' ' }, service)).toEqual(new Set(['broker']))
+})
+it.each([
+  ['CRLF', 'a\r\n\r\n  b\r\n', 'a\n\n  b\nc', 'a\r\n\r\n  b\r\nc', false],
+  ['LF', '\na\n', '\na\n\n', '\na\n\n', false],
+  ['CR', 'a\rb', 'a\nc', 'a\rc', false],
+  ['mixed', 'a\r\nb\nc', 'a\nb\nd', 'a\r\nb\r\nd', true],
+])('keeps %s line endings of a multiline value through an edit and its undo', (_, stored, typed, sent, mixed) => {
+  const record = { ...service, environment: { TEXT: stored } }
+  const form = draft(record)
+  expect(form.environment[0].multiline).toBe(true)
+  expect(mixedEndings(stored)).toBe(mixed)
+  form.environment[0].value = typed
+  expect(servicePatch(form, record)).toEqual({ environment: { TEXT: sent } })
+  form.environment[0].value = stored.replace(/\r\n?/g, '\n')
+  expect(servicePatch(form, record)).toEqual({})
 })

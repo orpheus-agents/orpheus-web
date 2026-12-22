@@ -4,7 +4,9 @@ import EmptyState from '../components/EmptyState.vue'
 const { t } = useI18n()
 </script>
 <template>
-  <div class="panel p-8 text-center">
-    <EmptyState :title="t('common.notFound')" /><RouterLink class="button" to="/">{{ t('nav.analytics') }}</RouterLink>
+  <div class="panel">
+    <EmptyState :title="t('common.notFound')" :hint="t('common.notFoundHint')">
+      <RouterLink class="button" to="/">{{ t('common.home') }}</RouterLink>
+    </EmptyState>
   </div>
 </template>

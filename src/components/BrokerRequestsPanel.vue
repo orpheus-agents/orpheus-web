@@ -11,7 +11,7 @@ import PageState from './PageState.vue'
 // `actions` is the header slot of the run panel; the active tab shows its refresh state there.
 const props = defineProps<{ sid: string; rid: string; finished: boolean; active: boolean; actions: HTMLElement | null }>()
 const { t } = useI18n()
-const { service, uuid, invalid, errorsOnly, services, items, cursor, pending, stale, error,
+const { service, uuid, invalid, errorsOnly, filtered, showAll, services, items, cursor, pending, stale, error,
   updatedAt, disconnected, refresh, more } = useBrokerRequests(props.sid, props.rid, toRef(props, 'finished'), toRef(props, 'active'))
 const root = ref<HTMLElement>()
 
@@ -86,7 +86,10 @@ function toggleRow(id: string, isOpen: boolean) {
     <p v-if="invalid" class="px-5 pb-4 text-sm text-muted sm:px-6">{{ t('broker.enterId') }}</p>
     <PageState v-if="!updatedAt && !invalid" class="border-x-0 border-b-0" :loading="pending" :error="error" @retry="refresh" />
     <div v-if="updatedAt" class="transition-opacity motion-reduce:duration-0" :class="{ 'delay-150 opacity-50': stale }" :inert="stale || undefined">
-      <EmptyState v-if="!items.length" class="border-t border-line" :title="t('broker.empty')" />
+      <EmptyState v-if="!items.length && filtered" class="border-t border-line" :title="t('catalog.nothingFound')" :hint="t('catalog.emptyFiltered')">
+        <button type="button" class="button" @click="showAll">{{ t('catalog.showAll') }}</button>
+      </EmptyState>
+      <EmptyState v-else-if="!items.length" class="border-t border-line" :title="t('broker.empty')" />
       <div v-else class="request-grid caps hidden border-t border-line text-[11px] text-muted @2xl:grid" aria-hidden="true">
         <span>{{ t('broker.time') }}</span><span>{{ t('broker.service') }}</span>
         <span>{{ t('broker.request') }}</span><span>{{ t('broker.result') }}</span>

@@ -5,7 +5,8 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { ApiError, get } from '../api/client'
 import type { operations } from '../api/generated'
 import { template } from '../test/fixtures'
-import { templateList, useTemplates } from './useTemplates'
+import { catalogList } from './useCatalogList'
+import { useTemplates } from './useTemplates'
 
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn() }))
 let wrapper: ReturnType<typeof mount>
@@ -32,13 +33,13 @@ beforeEach(() => {
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); vi.resetAllMocks() })
 
 it('reads active templates by default and keeps every filter in the URL', () => {
-  expect(templateList({})).toMatchObject({ activity: 'true', limit: 50, page: 1, request: { active: true, limit: 50 } })
-  expect(templateList({ active: 'all', name_contains: 'Codex', limit: '100', cursor: 'c', page: '3' })).toEqual({
+  expect(catalogList({})).toMatchObject({ activity: 'true', limit: 50, page: 1, request: { active: true, limit: 50 } })
+  expect(catalogList({ active: 'all', name_contains: 'Codex', limit: '100', cursor: 'c', page: '3' })).toEqual({
     activity: 'all', search: 'Codex', limit: 100, cursor: 'c', page: 3,
     request: { active: undefined, name_contains: 'Codex', limit: 100, cursor: 'c' },
   })
-  expect(templateList({ active: 'false', limit: '7', page: '4' })).toMatchObject({ limit: 50, page: 1, request: { active: false } })
-  expect(templateList({ name_contains: '   ', cursor: 'c', page: '-2' })).toMatchObject({ page: 1, request: { name_contains: undefined } })
+  expect(catalogList({ active: 'false', limit: '7', page: '4' })).toMatchObject({ limit: 50, page: 1, request: { active: false } })
+  expect(catalogList({ name_contains: '   ', cursor: 'c', page: '-2' })).toMatchObject({ page: 1, request: { name_contains: undefined } })
 })
 
 it('restarts from the first page when a filter or the page size changes', async () => {
@@ -101,4 +102,34 @@ it('stops loading when the list is left', async () => {
   await vi.advanceTimersByTimeAsync(60_000)
   expect(get).toHaveBeenCalledTimes(1)
   expect(signal.aborted).toBe(true)
+})
+
+it('searches while typing after a pause, and forgets the pending search when the list is left', async () => {
+  const router = await start('/settings/templates?cursor=c&page=2')
+  vi.useFakeTimers()
+  state.filters.search = 'he'
+  await vi.advanceTimersByTimeAsync(200)
+  state.filters.search = 'heavy'
+  await vi.advanceTimersByTimeAsync(299)
+  expect(get).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(router.currentRoute.value.query).toEqual({ name_contains: 'heavy' })
+  expect(get).toHaveBeenCalledTimes(2)
+  state.filters.search = 'late'
+  await flushPromises()
+  await router.push('/elsewhere')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(router.currentRoute.value.fullPath).toBe('/elsewhere')
+})
+
+it('keeps text typed a moment ago when another filter changes, and clears everything on request', async () => {
+  const router = await start('/settings/templates')
+  state.filters.search = 'heavy'
+  await state.changeActivity('false')
+  expect(router.currentRoute.value.query).toEqual({ active: 'false', name_contains: 'heavy' })
+  await state.showAll()
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ active: 'all' })
+  expect(state.filters.search).toBe('')
+  expect(state.filtered.value).toBe(false)
 })

@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, toValue, watch, type WatchSource } from 'vue'
+import { ApiError } from '../api/client'
 import { usePolling } from './usePolling'
 
 type Options<K> = {
@@ -72,6 +73,8 @@ export function useResource<T, K extends string | null>(
     pending,
     updatedAt,
     stale,
+    /** 404 is a deleted record, 422 an address that is not a record ID; for a single record neither is a connection problem. */
+    missing: computed(() => error.value instanceof ApiError && [404, 422].includes(error.value.status)),
     disconnected: computed(() => error.value !== null),
     refresh: polling.refresh,
   }
