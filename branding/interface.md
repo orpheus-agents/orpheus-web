@@ -53,8 +53,25 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
   dropdowns from header items and no side columns.
 - Page order: title → content, with a one-line description under the title
   only where the screen needs one. No captions or eyebrows above titles.
+- A question mark beside the page title explains what the section contains
+  and what to do there. Show it on lists and overviews, including the session
+  view. Leave it off create and edit forms.
 - Tables: header row, 44 px rows, 1 px rules, selected row on `bg-subtle`,
-  no zebra stripes.
+  no zebra stripes. On narrow screens secondary columns move under the name or
+  step aside; the state column stays visible.
+- Section help: a question mark after the last word of the title, also when the
+  title wraps, centred on its lowercase letters.
+- Lists: title with refresh (and the add button in Settings), then the filters,
+  then the list. Selects and substring filters apply at once, an exact value on
+  Enter or when the field is left; only a pair of dates has an Apply button.
+  A filter that hides everything offers “Show all”; an empty list says when or
+  how a record appears. Paging is shown only when there is another page.
+- Filters: equal labelled fields in a row, two per row on narrow screens.
+- A record that does not exist says so and links back to its list. It is not a
+  connection problem: no “Reconnecting…” and no retry.
+- Settings records: back link and refresh, title, then the form with a 352 px
+  column for activity, deletion and read-only facts. A new record uses the same
+  form width.
 - Panels: `bg-raised` with a 1 px `line` border, 20 px padding.
 - Detail cards: every fact is one labelled row. A set of names (services) is a
   row of plain text separated by commas, not a card per item. A name with more
@@ -64,6 +81,20 @@ Fonts are in `fonts/`; body text uses the system sans and loads nothing.
   style. Each list starts collapsed and shows its count in the summary.
 - Buttons: 40 px tall, square. Primary is `ink` with `bg` text; secondary is
   a 1 px `ink` border.
+- Forms: one panel, sections separated by 1 px rules, actions in the last row.
+  A new record has “Add …” and Cancel; a stored one has Save, disabled until
+  something changes, and Discard changes next to it. With unsaved edits the row
+  sticks to the bottom of the window. Fixed fields sit on `bg-subtle` with
+  `muted` text and say why they are fixed. An error is under its field, the field
+  has a `danger` border, and a rejected form moves focus to the first one.
+- Results: a toast at the bottom centre, above a pinned form row, on inverted
+  `ink` with a square mark: `accent` for success, `danger` for failure. Success
+  stays for 5 s, a failure for 12 s. The next outcome of the same operation
+  replaces the previous one; the failure of another operation stays. Pointing at
+  a toast keeps it.
+- Confirmation: a modal with the record name in the title, the consequences and
+  two buttons; Cancel has the focus. Deleting is `danger`, disabling is primary.
+  Leaving a page with unsaved edits asks the same way.
 
 ## Components
 

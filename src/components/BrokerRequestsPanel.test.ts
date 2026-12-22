@@ -6,7 +6,8 @@ import { createTestI18n } from '../test/i18n'
 import BrokerRequestsPanel from './BrokerRequestsPanel.vue'
 
 const push = vi.fn()
-vi.mock('../composables/useToasts', () => ({ useToasts: () => ({ push }) }))
+const clear = vi.fn()
+vi.mock('../composables/useToasts', () => ({ useToasts: () => ({ push, clear }) }))
 
 const fetcher = vi.fn<typeof fetch>()
 function page(ids: string[], next_cursor: string | null = null, method = 'GET') {
@@ -27,6 +28,7 @@ async function toggle(active: boolean) {
 }
 beforeEach(() => {
   push.mockClear()
+  clear.mockClear()
   vi.useFakeTimers()
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })
   vi.stubGlobal('fetch', fetcher.mockReset())
@@ -115,9 +117,11 @@ it('reports failed pagination once and retries from the same cursor', async () =
   await panel.get('button.button').trigger('click')
   await flushPromises()
   expect(push).toHaveBeenCalledTimes(1)
+  expect(clear).not.toHaveBeenCalled()
   await panel.get('button.button').trigger('click')
   await flushPromises()
   expect(fetcher.mock.calls[2][0]).toBe(fetcher.mock.calls[1][0])
+  expect(clear).toHaveBeenCalledTimes(1)
   expect(panel.findAll('details.group')).toHaveLength(2)
 })
 
@@ -182,7 +186,7 @@ it('filters on the server and ignores stale responses on filter changes and unmo
   expect(fetcher.mock.calls[2][0]).toBe(`/api/v1/sessions/${sid}/runs/${rid}/broker-requests?order=asc&service_id=${sid}&errors_only=true`)
   resolveStale(page(['10']))
   await flushPromises()
-  expect(panel.text()).toContain('No broker requests recorded')
+  expect(panel.text()).toContain('Nothing found')
   expect(panel.findAll('details.group')).toHaveLength(0)
   fetcher.mockReturnValueOnce(new Promise(() => {}))
   await vi.advanceTimersByTimeAsync(5000)
@@ -237,8 +241,13 @@ it('accepts a service UUID outside the loaded pages', async () => {
   expect(fetcher.mock.calls[1][0]).toContain(`service_id=${rid}&errors_only=true`)
   release(page([]))
   await flushPromises()
-  expect(panel.text()).toContain('No broker requests recorded')
+  expect(panel.text()).toContain('Nothing found')
   expect(panel.find('[inert]').exists()).toBe(false)
+  fetcher.mockImplementation(async () => page(['5']))
+  await panel.findAll('button').find((button) => button.text() === 'Show all')!.trigger('click')
+  await flushPromises()
+  expect(fetcher.mock.lastCall![0]).toContain('?order=asc&errors_only=false')
+  expect(panel.get('summary').attributes('data-request-id')).toBe('5')
 })
 
 it('fills gaps without loading unseen pages until the reader asks for more', async () => {

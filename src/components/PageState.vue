@@ -12,12 +12,13 @@ const { t } = useI18n()
     <div v-if="loading && !error" class="space-y-5" :aria-label="t('common.loading')">
       <SkeletonBlock width="40%" height="2rem" /><SkeletonBlock height="12rem" />
     </div>
-    <div v-else class="text-center" role="alert">
+    <div v-else role="alert">
       <EmptyState
-        :title="error instanceof ApiError && error.status === 404 ? t('common.notFound') : t('common.requestFailed')"
-        :hint="error instanceof ApiError ? error.message : t('common.retryHint')"
-      />
-      <button class="button" @click="$emit('retry')">{{ t('common.retry') }}</button>
+        :title="t('common.requestFailed')"
+        :hint="error instanceof ApiError ? t('common.serverHint', { message: error.message }) : t('common.retryHint')"
+      >
+        <button type="button" class="button" @click="$emit('retry')">{{ t('common.retry') }}</button>
+      </EmptyState>
     </div>
   </div>
 </template>

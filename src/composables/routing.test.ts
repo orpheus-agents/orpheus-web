@@ -8,7 +8,7 @@ import { useSession } from './useSession'
 import { get } from '../api/client'
 import { session, run, overview, sid } from '../test/fixtures'
 
-vi.mock('../api/client', () => ({ get: vi.fn() }))
+vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn() }))
 let wrapper: ReturnType<typeof mount>
 afterEach(() => { wrapper?.unmount(); vi.resetAllMocks() })
 it('does not request the departing section with parameters from the next route', async () => {

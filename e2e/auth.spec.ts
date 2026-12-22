@@ -26,6 +26,23 @@ test('logout revokes the local session and waits for explicit sign-in', async ({
   expect(csrf).toBe('1')
   await expect(page).not.toHaveURL(/auth\/login/)
 })
+test('sign-out asks before dropping unsaved edits and respects cancellation', async ({ page }) => {
+  await page.route('**/api/v1/auth/session', route => route.fulfill({ json: { mode: BrowserAuthSessionMode.saml, authenticated: true, read_access: true, user: { display_name: 'Operator' }, expires_at: null } }))
+  let requests = 0
+  await page.route('**/auth/logout', route => { requests++; return route.fulfill({ status: 204 }) })
+  await page.goto('/settings/services/new')
+  const name = page.getByLabel('Name', { exact: true })
+  await name.fill('Draft')
+  const signOut = page.getByRole('button', { name: 'Sign out' })
+  await signOut.click()
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(name).toHaveValue('Draft')
+  expect(requests).toBe(0)
+  await signOut.click()
+  await page.getByRole('button', { name: 'Leave', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  expect(requests).toBe(1)
+})
 test('API 401 closes the current page and prompts for sign-in', async ({ page }) => {
   await page.route('**/api/v1/accounts/limits*', (route) => route.fulfill({ status: 401, json: { error: { code: 'unauthorized', message: 'Sign in', details: [], phase: null } } }))
   await page.goto('/settings/llm-accounts')

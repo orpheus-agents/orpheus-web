@@ -45,11 +45,12 @@ it('places AgentBox and validation errors under their fields', () => {
 
 it('explains failures without showing provider text', () => {
   setup()
-  errors.report(rejected(503, 'agentbox_unavailable'))
-  errors.report(rejected(403, 'invalid_origin'))
-  errors.report(rejected(404, 'template_not_found'))
-  errors.report(new TypeError('offline'))
-  expect(toasts.toasts.value.map(({ message }) => message)).toEqual([
+  const shown = [rejected(503, 'agentbox_unavailable'), rejected(403, 'invalid_origin'), rejected(404, 'template_not_found'), new TypeError('offline')].map((error) => {
+    errors.report(error)
+    return toasts.toasts.value.at(-1)?.message
+  })
+  expect(toasts.toasts.value).toHaveLength(1)
+  expect(shown).toEqual([
     'AgentBox is unavailable, so the template was not checked. Try again later.',
     'The browser address does not match the Orpheus public URL; the change was rejected.',
     'The template has already been deleted.',

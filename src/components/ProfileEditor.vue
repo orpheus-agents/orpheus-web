@@ -2,34 +2,51 @@
 import { useI18n } from 'vue-i18n'
 import { CodexProfileEffort, CodexProfileSummary, CodexProfilePersonality, type Profile } from '../api/generated'
 import { useProfileForm } from '../composables/useProfileForm'
+import { sectionLinks } from '../router'
 import AccountChoice from './AccountChoice.vue'
+import ActiveField from './ActiveField.vue'
+import EditorForm from './EditorForm.vue'
+import FormField from './FormField.vue'
 const props = defineProps<{ record?: Profile }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [record: Profile] }>()
 const { t } = useI18n()
-const { form, accounts, harness, pending, fieldErrors, submit } = useProfileForm(props.record, () => emit('saved'))
+const { form, dirty, reset, accounts, harness, pending, fieldErrors, submit } = useProfileForm(() => props.record, (record) => emit('saved', record))
 </script>
 <template>
-  <form class="panel space-y-5 p-5" novalidate @submit.prevent="submit">
-    <label class="block"><span class="field-label">{{ t('catalog.name') }}</span><input v-model="form.name" :aria-label="t('catalog.name')" class="field font-code" required maxlength="255" :disabled="!!record" :aria-invalid="!!fieldErrors.name"><span class="mt-1 block text-xs text-muted">{{ t('profiles.nameHint') }}</span><span v-if="fieldErrors.name" class="field-error">{{ fieldErrors.name }}</span></label>
-    <AccountChoice v-model="form.account_id" :accounts="accounts" :error="fieldErrors.account_id" />
-    <p v-if="record" class="text-xs text-muted">{{ t('profiles.rebindHint') }}</p>
-    <label class="block"><span class="field-label">{{ t('profiles.model') }}</span><input v-model="form.model" :aria-label="t('profiles.model')" class="field font-code" required maxlength="255" :aria-invalid="!!fieldErrors.model"><span v-if="fieldErrors.model" class="field-error">{{ fieldErrors.model }}</span></label>
-    <label class="block"><span class="field-label">{{ t('templates.description') }}</span><textarea v-model="form.description" class="field field-area" rows="3" maxlength="4096" :aria-invalid="!!fieldErrors.description" /><span v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description }}</span></label>
-    <div v-if="harness === 'codex'" class="grid gap-4 sm:grid-cols-2">
-      <label><span class="field-label">{{ t('profiles.effort') }}</span><select v-model="form.codex.effort" class="field"><option :value="undefined">{{ t('common.notSet') }}</option><option v-for="value in CodexProfileEffort" :key="value" :value="value">{{ value }}</option></select></label>
-      <label><span class="field-label">{{ t('profiles.summary') }}</span><select v-model="form.codex.summary" class="field"><option :value="undefined">{{ t('common.notSet') }}</option><option v-for="value in CodexProfileSummary" :key="value" :value="value">{{ value }}</option></select></label>
-      <label><span class="field-label">{{ t('profiles.personality') }}</span><select v-model="form.codex.personality" class="field"><option :value="undefined">{{ t('common.notSet') }}</option><option v-for="value in CodexProfilePersonality" :key="value" :value="value">{{ value }}</option></select></label>
-      <label><span class="field-label">{{ t('profiles.serviceTier') }}</span><input v-model="form.codex.service_tier" class="field font-code" :aria-invalid="!!fieldErrors.codex"></label>
+  <EditorForm
+    :dirty="dirty" :pending="pending" :create="record ? undefined : t('profiles.add')" :back="record ? undefined : sectionLinks.profiles"
+    @submit="submit" @reset="reset(); fieldErrors = {}"
+  >
+    <div class="form-section">
+      <FormField v-slot="{ attrs }" :label="t('catalog.name')" :hint="t('profiles.nameHint')" :error="fieldErrors.name">
+        <input v-bind="attrs" v-model="form.name" class="field font-code" required maxlength="255" :disabled="!!record">
+      </FormField>
+      <FormField v-slot="{ attrs }" :label="t('templates.description')" :error="fieldErrors.description">
+        <textarea v-bind="attrs" v-model="form.description" class="field field-area" rows="3" maxlength="4096" />
+      </FormField>
+      <AccountChoice v-model="form.account_id" :accounts="accounts" :hint="record && t('profiles.rebindHint')" :error="fieldErrors.account_id" />
+      <FormField v-slot="{ attrs }" :label="t('profiles.model')" :error="fieldErrors.model"><input v-bind="attrs" v-model="form.model" class="field font-code" required maxlength="255"></FormField>
+      <div v-if="harness === 'codex'" class="grid items-start gap-5 sm:grid-cols-2">
+        <FormField v-slot="{ attrs }" :label="t('profiles.effort')">
+          <select v-bind="attrs" v-model="form.codex.effort" class="field"><option :value="undefined">{{ t('profiles.default') }}</option><option v-for="value in CodexProfileEffort" :key="value" :value="value">{{ value }}</option></select>
+        </FormField>
+        <FormField v-slot="{ attrs }" :label="t('profiles.summary')">
+          <select v-bind="attrs" v-model="form.codex.summary" class="field"><option :value="undefined">{{ t('profiles.default') }}</option><option v-for="value in CodexProfileSummary" :key="value" :value="value">{{ value }}</option></select>
+        </FormField>
+        <FormField v-slot="{ attrs }" :label="t('profiles.personality')">
+          <select v-bind="attrs" v-model="form.codex.personality" class="field"><option :value="undefined">{{ t('profiles.default') }}</option><option v-for="value in CodexProfilePersonality" :key="value" :value="value">{{ value }}</option></select>
+        </FormField>
+        <FormField v-slot="{ attrs }" :label="t('profiles.serviceTier')" :error="fieldErrors.codex">
+          <input v-bind="attrs" v-model="form.codex.service_tier" class="field font-code" :placeholder="t('profiles.default')">
+        </FormField>
+      </div>
+      <FormField v-if="harness === 'opencode'" v-slot="{ attrs }" :label="t('profiles.effort')" :hint="t('profiles.variantHint')" :error="fieldErrors.opencode">
+        <input v-bind="attrs" v-model="form.variant" class="field font-code" maxlength="255">
+      </FormField>
+      <FormField v-slot="{ attrs }" :label="t('profiles.instructions')" :error="fieldErrors.instructions">
+        <textarea v-bind="attrs" v-model="form.instructions" class="field field-area font-code text-xs" rows="8" />
+      </FormField>
+      <ActiveField v-if="!record" v-model="form.active" :hint="t('profiles.activeHint')" />
     </div>
-    <p v-if="harness === 'codex' && fieldErrors.codex" class="field-error">{{ fieldErrors.codex }}</p>
-    <label v-if="harness === 'opencode'" class="block">
-      <span class="field-label">{{ t('profiles.effort') }}</span>
-      <input v-model="form.variant" :aria-label="t('profiles.effort')" class="field font-code" maxlength="255" :aria-invalid="!!fieldErrors.opencode" aria-describedby="opencode-variant-hint">
-      <span id="opencode-variant-hint" class="mt-1 block text-xs text-muted">{{ t('profiles.variantHint') }}</span>
-      <span v-if="fieldErrors.opencode" class="field-error">{{ fieldErrors.opencode }}</span>
-    </label>
-    <label class="block"><span class="field-label">{{ t('profiles.instructions') }}</span><textarea v-model="form.instructions" class="field field-area font-code text-xs" rows="8" :aria-invalid="!!fieldErrors.instructions" /><span v-if="fieldErrors.instructions" class="field-error">{{ fieldErrors.instructions }}</span></label>
-    <label v-if="!record" class="flex items-center gap-3"><input v-model="form.active" type="checkbox" class="h-4 w-4 accent-ink"><span class="text-sm">{{ t('templates.active') }}</span></label>
-    <button class="button-primary" type="submit" :disabled="pending">{{ pending ? t('catalog.saving') : t('catalog.save') }}</button>
-  </form>
+  </EditorForm>
 </template>

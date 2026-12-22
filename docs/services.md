@@ -1,17 +1,23 @@
 # Services
 
-Open **Settings → Services** to search database records by name or code.
+Open **Settings → Services** to search database records by name,
+code or description. The search is part of the page address.
 Use **Add service** to register an endpoint. Workflows select a service by its
 code, which stays fixed after creation.
 
 Map each public ENV name to the endpoint, its host or a literal. For a secret,
-enter a field name, the ENV name expected by the client and the value. In direct
-mode the process receives the original credentials. In broker mode choose Bearer,
-a custom HTTP header or Basic. The process receives the broker address and a
-token. Basic uses the username and password fields.
+enter a field name, the ENV name expected by the client and the value. The form
+selects **Broker (recommended)** by default for new services. Choose Bearer,
+a custom HTTP header or Basic. The process receives the broker address and a token. Basic uses
+the username and password fields. In direct mode the process receives the original
+credentials.
 
 Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
+
+A literal takes one line. Paste several lines, or open the multiline field with the
+button inside the value, to enter a certificate or a config. Line breaks, indentation
+and stored line endings are kept.
 
 Paste a multiline secret into the password field. The form confirms the paste
 and hides the value. Use **Clear** to enter it again.

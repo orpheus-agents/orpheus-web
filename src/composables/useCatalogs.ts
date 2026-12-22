@@ -23,6 +23,8 @@ export function useCatalogs(names?: () => readonly string[]) {
   }, () => JSON.stringify(selected.value), { interval: 30_000 })
   return {
     profiles: computed<CatalogDescriptions>(() => new Map((profiles.data.value ?? []).map((item) => [item.name, item.description]))),
+    /** Record IDs by profile name, for links from places that know only the name. */
+    ids: computed<ReadonlyMap<string, string>>(() => new Map((profiles.data.value ?? []).map((item) => [item.name, item.id]))),
     disconnected: profiles.disconnected,
     refresh() { void profiles.refresh() },
   }

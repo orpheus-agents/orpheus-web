@@ -3,27 +3,45 @@ let activeHide: (() => void) | undefined
 </script>
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, useId, watch } from 'vue'
+import { CircleHelp } from 'lucide-vue-next'
 
-const props = defineProps<{ name: string; description?: string | null }>()
+const props = defineProps<{ name: string; description?: string | null; help?: boolean }>()
 const id = useId()
 const trigger = ref<HTMLButtonElement>()
 const tooltip = ref<HTMLElement>()
 const visible = ref(false)
 const position = ref({ left: '0px', top: '0px' })
 let timer: ReturnType<typeof setTimeout> | undefined
+let pinned = false
 function cancelHide() { clearTimeout(timer) }
 function hide() {
   cancelHide()
   if (!visible.value) return
   visible.value = false
+  pinned = false
   window.removeEventListener('scroll', updatePosition, true)
   window.removeEventListener('keydown', escape)
   window.removeEventListener('resize', updatePosition)
+  window.removeEventListener('pointerdown', outside, true)
   if (activeHide === hide) activeHide = undefined
 }
 function leave() {
   cancelHide()
   if (document.activeElement !== trigger.value) timer = setTimeout(hide, 100)
+}
+// A tap on plain text in mobile Safari does not always blur the focused button.
+function outside(event: PointerEvent) {
+  const target = event.target as Node
+  if (!trigger.value?.contains(target) && !tooltip.value?.contains(target)) hide()
+}
+function click() {
+  if (props.help) {
+    if (pinned) return hide()
+    // Take focus explicitly on tap and keep it through mousedown on the next tap.
+    trigger.value?.focus({ preventScroll: true })
+    pinned = true
+  }
+  void show()
 }
 async function show() {
   cancelHide()
@@ -35,6 +53,7 @@ async function show() {
     window.addEventListener('scroll', updatePosition, true)
     window.addEventListener('keydown', escape)
     window.addEventListener('resize', updatePosition)
+    if (props.help) window.addEventListener('pointerdown', outside, true)
   }
   await nextTick()
   // WebKit scrolls an offscreen control into view after dispatching focus.
@@ -61,15 +80,18 @@ onUnmounted(hide)
     <button
       ref="trigger"
       type="button"
-      class="cursor-help border-b border-dotted border-muted text-left"
+      :class="help ? 'icon-button' : 'cursor-help border-b border-dotted border-muted text-left'"
+      :aria-label="help ? name : undefined"
       :aria-describedby="visible ? id : undefined"
       @mouseenter="show"
       @mouseleave="leave"
       @focus="show"
       @blur="hide"
-      @click.stop="show"
+      @mousedown="help && $event.preventDefault()"
+      @click.stop="click"
     >
-      {{ name }}
+      <CircleHelp v-if="help" class="size-5" aria-hidden="true" />
+      <template v-else>{{ name }}</template>
     </button>
     <Teleport to="body">
       <div

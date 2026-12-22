@@ -69,7 +69,7 @@ function title() {
   const route = router.currentRoute.value
   const t = i18n.global.t
   const { section, subsection } = route.meta
-  const name = String(route.name)
+  const name = route.name?.toString()
   // A detail screen is named by its short id; any other screen below a menu item by its own label.
   const details = [route.params.rid, route.params.sid, route.params.id].filter(Boolean).map((id) => String(id).slice(0, 8))
   const own = !details.length && name !== section && name !== subsection ? [name] : []

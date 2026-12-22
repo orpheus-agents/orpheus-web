@@ -8,7 +8,7 @@ Names accept both a short alias and `team/alias`. The API normalizes their case.
 
 The list defaults to active records and shows each name with its optional `:tag`,
 description and read-only activity status. Activity and name-substring filters run
-on the server. Page size and Back/Next sit below the list. Back/Next navigate cursor
+on the server; the search applies while you type. Page size and Back/Next sit below the list. Back/Next navigate cursor
 pages; the URL stores the filters, page size,
 cursor and page counter. The counter counts navigation steps rather than a fixed
 page offset. An invalid cursor offers an explicit return to the first page.

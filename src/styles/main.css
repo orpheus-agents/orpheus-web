@@ -94,6 +94,13 @@
   color-scheme: dark;
 }
 
+:root:has(.form-actions.pinned) {
+  scroll-padding-block: 1rem calc(var(--pinned-bar, 5rem) + 1rem);
+}
+:root:has(.form-actions.pinned) .toasts {
+  bottom: calc(var(--pinned-bar, 5rem) + 1rem);
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -103,7 +110,7 @@ body {
 
 @layer base {
   body { @apply font-sans antialiased; }
-  button, a, input, select, summary { @apply focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent; }
+  button, a, input, select, textarea, summary { @apply focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent; }
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   button:disabled { @apply cursor-not-allowed opacity-50; }
 }
@@ -114,13 +121,44 @@ body {
 @layer components {
   .panel { @apply border border-line bg-surface-raised; }
   .section-title { @apply font-display text-3xl font-extrabold tracking-display sm:text-4xl; }
+  /* Icon buttons after a title: the title reserves their room, so they stay with its last word on any number of lines,
+     centred on its lowercase letters. `--controls` is the number of buttons. */
+  .title-row { @apply min-w-0; }
+  .title-row > h1 { display: inline; padding-inline-end: calc(var(--controls, 1) * 2rem + 0.25rem); }
+  .title-row > span { @apply -my-2 inline-flex align-middle; margin-inline-start: calc(var(--controls, 1) * -2rem); }
   .panel-title { @apply font-display text-xl font-bold tracking-title; }
   .button-primary { @apply button bg-ink text-surface hover:bg-ink/85 hover:text-surface; }
   .icon-button { @apply inline-flex h-8 w-8 shrink-0 items-center justify-center text-muted transition hover:bg-surface-subtle hover:text-ink; }
   .field { @apply h-10 w-full border border-line bg-surface-raised px-3 text-sm text-ink placeholder:text-muted; }
+  /* A row of labelled filters: equal fields, two in a row on a phone. */
+  .filters { @apply grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap; }
+  .filters > label { @apply min-w-0 sm:w-48; }
   .segmented-control { @apply inline-flex h-10 border border-ink; }
+  .field:disabled { @apply cursor-not-allowed bg-surface-subtle text-muted; }
+  .field[aria-invalid='true'], .json-field:has([aria-invalid='true']) { @apply border-danger; }
   .field-label { @apply caps mb-1.5 block text-[11px] leading-4 text-muted; }
-  .field-area { @apply h-auto min-h-24 py-2 leading-6; }
+  .field-area { @apply block h-auto min-h-24 py-2 leading-6; }
+  /* Lines stay as they are stored; the block grows with them and scrolls when they are long. */
+  .field-lines { @apply block h-auto max-h-80 min-h-28 resize-y overflow-auto py-2 leading-6 whitespace-pre field-sizing-content; }
+  .assignment { @apply grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-3 max-sm:not-last:pb-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2rem]; }
+  .assignment-env { @apply sm:grid-cols-[minmax(0,2fr)_11rem_minmax(0,3fr)_2rem]; }
+  .assignment > :not(:first-child, button) { @apply max-sm:col-span-2; }
+  .assignment > button { @apply max-sm:col-span-1 max-sm:col-start-2 row-start-1 sm:col-start-4; }
+  /* Inverted, so a result is noticed over any page in both themes. */
+  .toasts { @apply pointer-events-none fixed inset-x-5 bottom-5 z-50 mx-auto flex max-w-md flex-col gap-2; }
+  .toast { @apply pointer-events-auto flex items-stretch gap-3 bg-ink text-surface; }
+  .toast-mark { @apply flex w-11 shrink-0 items-center justify-center bg-accent text-term; }
+  .toast[data-kind='error'] .toast-mark { @apply bg-danger; }
+  .toast-close { @apply flex w-11 shrink-0 items-center justify-center text-surface/70 transition hover:bg-surface/10 hover:text-surface focus-visible:-outline-offset-2; }
+  .toast-enter-active, .toast-leave-active { @apply transition duration-200 motion-reduce:transition-none; }
+  .toast-enter-from { @apply translate-y-4 opacity-0; }
+  .toast-leave-to { @apply opacity-0; }
+  .text-button { @apply text-sm text-accent-ink hover:underline; }
+  .field-hint { @apply mt-1.5 text-xs text-muted; }
+  .form-section { @apply space-y-5 border-t border-line p-5 first:border-t-0; }
+  /* Save stays in reach on long forms; the page keeps focused fields and toasts clear of the bar. */
+  .form-actions { @apply flex flex-wrap items-center gap-3 border-t border-line bg-surface-raised px-5 py-4; }
+  .form-actions.pinned { @apply sticky bottom-0 z-10; }
   .json-field { @apply min-w-0 border border-line bg-surface-raised text-ink; }
   .field-error { @apply mt-1.5 text-xs text-danger-ink; }
   .button-danger { @apply button border-danger text-danger-ink; }
@@ -130,8 +168,8 @@ body {
   .subnav-link.selected { @apply border-ink font-semibold text-ink; }
   .marker { @apply inline-block h-2 w-2 shrink-0; }
   .data-table { @apply w-full border-collapse text-left text-sm; }
-  .data-table th { @apply caps h-9 whitespace-nowrap border-b border-line px-4 text-[11px] leading-4 font-normal text-muted; }
-  .data-table td { @apply h-11 border-b border-line px-4 py-2 align-middle; }
+  .data-table th { @apply caps h-9 whitespace-nowrap border-b border-line px-4 max-sm:px-3 text-[11px] leading-4 font-normal text-muted; }
+  .data-table td { @apply h-11 border-b border-line px-4 max-sm:px-3 py-2 align-middle; }
   .data-table tbody tr:last-child td { @apply border-b-0; }
   .data-table tbody tr:hover { @apply bg-surface-subtle; }
   .console { @apply overflow-auto rounded-win bg-term p-4 font-code text-xs leading-5 text-term-fg; }

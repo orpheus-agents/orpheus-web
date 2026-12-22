@@ -4,13 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { useToasts } from '../composables/useToasts'
 const props = defineProps<{ value: string }>()
 const { t } = useI18n()
-const toasts = useToasts()
+// The clipboard holds one value, so all copy buttons share one outcome.
+const toasts = useToasts('copy')
 async function copy() {
   try {
     await navigator.clipboard.writeText(props.value)
-    toasts.push(t('common.copied'))
+    toasts.push('success', t('common.copied'))
   } catch {
-    toasts.push(t('common.copyFailed'))
+    toasts.push('error', t('common.copyFailed'))
   }
 }
 </script>

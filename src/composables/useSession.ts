@@ -15,15 +15,17 @@ export function useSession(sid: Ref<string>, rid: Ref<string | undefined>) {
     () => selected.value ? `${sid.value}:${selected.value}` : null,
     { keep: sameSession },
   )
+  const runMissing = computed(() => run.missing.value && !run.data.value)
   return {
     ...session,
     run: run.data,
     runError: run.error,
+    runMissing,
     runPending: run.pending,
     runStale: run.stale,
     sessionPending: session.pending,
     selected,
-    disconnected: computed(() => session.disconnected.value || run.disconnected.value),
+    disconnected: computed(() => session.disconnected.value || (run.disconnected.value && !runMissing.value)),
     pending: computed(() => session.pending.value || (!!selected.value && run.pending.value)),
     updatedAt: computed(() => session.updatedAt.value && run.updatedAt.value
       ? [session.updatedAt.value, run.updatedAt.value].sort()[0] : null),

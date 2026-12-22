@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
-import { get, send } from '../api/client'
+import { ApiError, get, send } from '../api/client'
 import { template, templateId } from '../test/fixtures'
 import { provideToasts } from '../composables/useToasts'
 import TemplateView from './TemplateView.vue'
@@ -10,6 +10,33 @@ import TemplateView from './TemplateView.vue'
 vi.mock('../api/client', async (original) => ({ ...await original<typeof import('../api/client')>(), get: vi.fn(), send: vi.fn() }))
 let wrapper: ReturnType<typeof mount>
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); vi.resetAllMocks() })
+
+it('keeps a failed deletion on screen when another change of the same record succeeds', async () => {
+  vi.mocked(get).mockResolvedValue(template())
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/settings/templates/:id', name: 'template', component: TemplateView, props: true },
+    { path: '/settings/templates', name: 'templates', component: { render: () => null } },
+  ] })
+  await router.push(`/settings/templates/${templateId}`)
+  let toasts!: ReturnType<typeof provideToasts>
+  wrapper = mount(defineComponent({ setup() { toasts = provideToasts(); return () => h(RouterView) } }), { global: { plugins: [router] } })
+  await flushPromises()
+  async function confirm(name: string) {
+    await wrapper.findAll('button').find((button) => button.text() === name)!.trigger('click')
+    await wrapper.get('[role="alertdialog"][open]').findAll('button').find((button) => button.text() !== 'Cancel')!.trigger('click')
+    await flushPromises()
+  }
+  const kinds = () => toasts.toasts.value.map(({ kind }) => kind)
+  vi.mocked(send).mockRejectedValueOnce(new ApiError(503))
+  await confirm('Delete')
+  expect(kinds()).toEqual(['error'])
+  vi.mocked(send).mockResolvedValueOnce(template({ active: false }))
+  await confirm('Disable')
+  expect(kinds()).toEqual(['error', 'success'])
+  vi.mocked(send).mockResolvedValueOnce(undefined)
+  await confirm('Delete')
+  expect(kinds()).toEqual(['success', 'success'])
+})
 
 it('keeps a confirmed write when an earlier poll completes late', async () => {
   vi.useFakeTimers()

@@ -3,27 +3,38 @@ import { defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { LLMAccountDetailsAuth_mode, type LlmAccountDetails } from '../api/generated'
 import { useAccountAuth } from '../composables/useAccountAuth'
+import EditorForm from './EditorForm.vue'
+import FormField from './FormField.vue'
 const JsonField = defineAsyncComponent(() => import('./JsonField.vue'))
 const props = defineProps<{ record: LlmAccountDetails }>()
 const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
-const { opened, text, key, pending, fieldErrors, load, saveFile, saveKey } = useAccountAuth(() => props.record.id, () => emit('saved'))
+const { opened, text, key, dirty, pending, fieldErrors, load, close, saveFile, saveKey } = useAccountAuth(() => props.record.id, () => emit('saved'))
 </script>
 <template>
-  <section class="panel space-y-4 p-5">
+  <section v-if="record.auth_mode === LLMAccountDetailsAuth_mode.account && !opened" class="panel space-y-4 p-5">
     <h2 class="panel-title">{{ t('accounts.authorization') }}</h2>
-    <template v-if="record.auth_mode === LLMAccountDetailsAuth_mode.account">
-      <p class="text-sm text-muted">{{ t('accounts.authHint') }}</p>
-      <button v-if="!opened" class="button" :disabled="pending" @click="load">{{ t('accounts.editAuth') }}</button>
-      <form v-else class="space-y-4" @submit.prevent="saveFile">
-        <JsonField v-model="text" :label="t('accounts.authFile')" :error="fieldErrors.auth_file" />
-        <div class="flex flex-wrap gap-3"><button type="submit" class="button-primary" :disabled="pending">{{ t('catalog.save') }}</button><button type="button" class="button" :disabled="pending" @click="load">{{ t('accounts.reloadAuth') }}</button><button type="button" class="button" :disabled="pending" @click="opened = false; text = ''">{{ t('templates.cancel') }}</button></div>
-      </form>
-    </template>
-    <form v-else class="space-y-4" @submit.prevent="saveKey">
-      <p class="font-mono text-sm">{{ record.api_key_mask }}</p>
-      <label class="block"><span class="field-label">{{ t('accounts.replaceKey') }}</span><input v-model="key" class="field font-code" type="password" autocomplete="new-password" :aria-invalid="!!fieldErrors.api_key"><span v-if="fieldErrors.api_key" class="field-error">{{ fieldErrors.api_key }}</span></label>
-      <button type="submit" class="button-primary" :disabled="pending">{{ t('catalog.save') }}</button>
-    </form>
+    <p class="text-sm text-muted">{{ t('accounts.authHint') }}</p>
+    <button type="button" class="button" :disabled="pending" @click="load">{{ t('accounts.editAuth') }}</button>
   </section>
+  <EditorForm v-else-if="opened" :dirty="dirty" :pending="pending" @submit="saveFile">
+    <div class="form-section">
+      <h2 class="panel-title">{{ t('accounts.authorization') }}</h2>
+      <p class="text-sm text-muted">{{ t('accounts.authHint') }}</p>
+      <JsonField v-model="text" :label="t('accounts.authFile')" :error="fieldErrors.auth_file" />
+    </div>
+    <template #actions>
+      <button type="button" class="button" :disabled="pending" @click="close">{{ t('templates.cancel') }}</button>
+      <button type="button" class="button" :disabled="pending" @click="load">{{ t('accounts.reloadAuth') }}</button>
+    </template>
+  </EditorForm>
+  <EditorForm v-else :dirty="!!key" :pending="pending" @submit="saveKey" @reset="close">
+    <div class="form-section">
+      <h2 class="panel-title">{{ t('accounts.authorization') }}</h2>
+      <p class="text-sm">{{ t('accounts.currentKey') }} <span class="font-mono">{{ record.api_key_mask }}</span></p>
+      <FormField v-slot="{ attrs }" :label="t('accounts.replaceKey')" :error="fieldErrors.api_key">
+        <input v-bind="attrs" v-model="key" class="field font-code" type="password" autocomplete="new-password">
+      </FormField>
+    </div>
+  </EditorForm>
 </template>

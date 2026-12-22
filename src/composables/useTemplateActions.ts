@@ -32,15 +32,15 @@ export function useTemplateErrors() {
     return out
   }
   function report(error: unknown) {
-    if (error instanceof ApiError && error.problem?.code === 'agentbox_unavailable') push(t('templates.errors.agentboxUnavailable'))
-    else if (error instanceof ApiError && error.status === 404) push(t('templates.errors.gone'))
-    else if (error instanceof ApiError && error.problem?.code === 'invalid_origin') push(t('templates.errors.origin'))
-    else push(t('templates.errors.failed', { message: error instanceof ApiError ? error.message : t('common.retryHint') }))
+    if (error instanceof ApiError && error.problem?.code === 'agentbox_unavailable') push('error', t('templates.errors.agentboxUnavailable'))
+    else if (error instanceof ApiError && error.status === 404) push('error', t('templates.errors.gone'))
+    else if (error instanceof ApiError && error.problem?.code === 'invalid_origin') push('error', t('templates.errors.origin'))
+    else push('error', t('templates.errors.failed', { message: error instanceof ApiError ? error.message : t('common.retryHint') }))
   }
-  return { fields, report }
+  return { fields, report, push }
 }
 
-/** Updates and deletions of catalog records; several records may change at once, each only once at a time. */
+/** One kind of write to catalog records; several records may change at once, each only once at a time. */
 export function useTemplateActions() {
   const errors = useTemplateErrors()
   const busy = reactive(new Set<string>())
@@ -58,6 +58,7 @@ export function useTemplateActions() {
     }
   }
   return {
+    push: errors.push,
     busy: (id: string) => busy.has(id),
     update: (id: string, body: UpdateTemplate) => run<Template>(id, (signal) => send('patch', '/api/v1/templates/{id}', { signal, path: { id }, body })),
     remove: (id: string) => run(id, (signal) => send('delete', '/api/v1/templates/{id}', { signal, path: { id } })),

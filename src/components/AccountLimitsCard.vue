@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { AccountLimitItemState, LLMAccountAuth_mode, type AccountLimitItem, type LlmAccount } from '../api/generated'
 import { kimiCodingPlan } from '../api/providers'
 import type { CatalogDescriptions } from '../composables/useCatalogs'
+import { useRowLink } from '../composables/useRowLink'
 import { formatNumber } from '../format'
 import DescribedName from './DescribedName.vue'
 import LimitWindow from './LimitWindow.vue'
@@ -12,13 +12,7 @@ import RelativeTime from './RelativeTime.vue'
 
 const props = defineProps<{ account?: AccountLimitItem; limitsPending?: boolean; limitsFailed?: boolean; record: LlmAccount; profiles?: CatalogDescriptions }>()
 const expectsLimits = computed(() => props.record.auth_mode === LLMAccountAuth_mode.account || props.record.provider === kimiCodingPlan)
-const router = useRouter()
-function open(event: MouseEvent) {
-  if ((event.target as HTMLElement).closest('a, button, input, label') || window.getSelection()?.toString()) return
-  const to = router.resolve({ name: 'account', params: { id: props.record.id } })
-  if (event.metaKey || event.ctrlKey) window.open(to.href, '_blank', 'noopener')
-  else void router.push(to)
-}
+const open = useRowLink()
 const { t, locale } = useI18n()
 // One indicator in the corner: the marker carries freshness, the text the observation time or why there is none.
 // The reset count sits right under it, so a stale count is read together with its staleness.
@@ -36,7 +30,7 @@ const indicator = computed(() => {
 })
 </script>
 <template>
-  <article class="panel cursor-pointer p-6 transition hover:border-ink" @click="open">
+  <article class="panel cursor-pointer p-6 transition hover:border-ink" @click="open({ name: 'account', params: { id: record.id } }, $event)">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="font-mono text-base font-semibold"><RouterLink :to="{ name: 'account', params: { id: record.id } }" class="text-accent-ink hover:underline">{{ record.name }}</RouterLink></h2>
