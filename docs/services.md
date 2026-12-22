@@ -24,7 +24,7 @@ the visible credentials. If another mode has unsaved credential edits, cancel
 the confirmation to review them or confirm to discard them. **Discard changes**
 resets all modes on an existing service.
 
-Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
+Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
 
 A literal takes one line. Paste several lines, or open the multiline field with the
@@ -44,9 +44,12 @@ for isolated, trusted environments.
 
 Session and run details link each code to the service recorded when the selection
 was saved. A code without a link has no surviving database reference. Recreating
-a code does not reconnect old records. A running process keeps its environment. Deleting a broker service immediately
-invalidates access for running clients, even if the same code exists in TOML.
+a code does not reconnect old records.
 
-The list excludes services defined only in TOML. A database record takes
-precedence at launch. Deleting it can reactivate a TOML definition with the same
-code. Check workflows and scheduled tasks before deleting a service.
+Each new process uses the current settings saved in Orpheus. A running
+direct client keeps its original credentials. The broker uses a replacement
+key on the next request.
+
+Before deleting a service, remove its code from workflows, file hooks and
+Space schedules. Deletion revokes its broker tokens immediately. A new
+service with the same code has a different UUID and needs new tokens.
