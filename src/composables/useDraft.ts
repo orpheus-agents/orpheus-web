@@ -9,8 +9,9 @@ export function useDraft<R, T extends object>(record: () => R, fields: (record: 
     form.value = fields(next)
     baseline.value = JSON.stringify(form.value)
   }
-  watch(() => JSON.stringify(fields(record())), (next) => {
-    if (!dirty.value) reset()
+  watch([() => JSON.stringify(fields(record())), dirty], ([next, editing]) => {
+    if (next === baseline.value) return
+    if (!editing) reset()
     else if (next === JSON.stringify(form.value)) baseline.value = next
   })
   return { form, dirty, reset }

@@ -44,10 +44,7 @@ async function checkTemplates(page: Page, origin: string) {
   const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === path)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   expect((await saved).ok()).toBe(true)
-  // The previous form's identical notification can still be fading out.
-  const confirmation = page.getByText('Changes saved', { exact: true })
-  await expect(confirmation).toHaveCount(1)
-  await expect(confirmation).toBeVisible()
+  await expect(page.getByText('Template saved', { exact: true })).toBeVisible()
   expect((await (await page.request.get(path)).json()).description).toBe('Description from the browser')
   await page.getByRole('button', { name: 'Disable', exact: true }).click()
   await page.getByRole('alertdialog', { name: 'Disable template “team/codex:v1”?' }).getByRole('button', { name: 'Disable', exact: true }).click()

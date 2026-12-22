@@ -183,6 +183,7 @@
     "noObservation": "No observation yet"
   },
   "templates": {
+    "saved": "Template saved",
     "title": "Sandbox templates",
     "hint": "{agentbox} templates used in sessions.",
     "agentbox": "AgentBox",
@@ -504,6 +505,7 @@
     "stay": "Keep editing"
   },
   "accounts": {
+    "authSaved": "Credentials updated",
     "title": "LLM accounts",
     "add": "Add account",
     "back": "Back to accounts",

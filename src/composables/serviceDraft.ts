@@ -69,8 +69,10 @@ export function servicePatch(form: ServiceDraft, record: ServiceDetails): Update
 
 const CODE = /^[a-z][a-z0-9_-]{0,63}$/
 function validEndpoint(value: string) {
-  const url = URL.canParse(value) ? new URL(value) : null
-  return !!url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(value)
+  try {
+    const url = new URL(value)
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(value)
+  } catch { return false }
 }
 /** Every problem the browser can name before the server is asked. */
 export function validateService(form: ServiceDraft, record?: ServiceDetails) {

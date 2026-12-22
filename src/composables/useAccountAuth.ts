@@ -19,7 +19,7 @@ export function useAccountAuth(id: () => string, saved: () => void) {
     opened.value = false
     mutation.fieldErrors.value = {}
   }
-  function done() { close(); push('success', t('catalog.saved')); saved() }
+  function done() { close(); push('success', t('accounts.authSaved')); saved() }
   async function load() {
     const result = await mutation.run((signal) => readAuthFile(id(), signal))
     if (result.ok) { text.value = loaded.value = result.value.text; etag.value = result.value.etag; opened.value = true }

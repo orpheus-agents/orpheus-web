@@ -36,7 +36,7 @@ export function useTemplateForm(record: () => Template | undefined, saved: (reco
         const result = await send('patch', '/api/v1/templates/{id}', { signal, path: { id: current.id }, body: { description } })
         reset(result)
         saved(result)
-        push('success', t('catalog.saved'))
+        push('success', t('templates.saved'))
       } else {
         const created = await send('post', '/api/v1/templates', {
           signal, body: { template_name: form.value.template_name.trim(), tag: tag || null, description, active: form.value.active },

@@ -59,8 +59,8 @@ export function useServiceEditor(id: string | undefined) {
     form.value = draft(next)
     errors.value.clear()
   }
-  watch(resource.data, (next) => {
-    if (next && !(record.value && dirty.value) && JSON.stringify(next) !== JSON.stringify(record.value)) reset(next)
+  watch([resource.data, dirty], ([next, editing]) => {
+    if (next && !(record.value && editing) && JSON.stringify(next) !== JSON.stringify(record.value)) reset(next)
   })
   onUnmounted(() => { controller.abort(); reset() })
 

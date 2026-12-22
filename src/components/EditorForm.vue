@@ -15,8 +15,10 @@ useUnsavedChanges(() => props.dirty)
 /** Leads to the first rejected field, or gives focus back to where the form was submitted from. */
 async function settle() {
   await nextTick()
-  const invalid = root.value?.querySelector<HTMLElement>('[aria-invalid="true"], .field-error')
+  const invalid = root.value?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')
+    ?? root.value?.querySelector<HTMLElement>('.field-error')
   if (invalid) {
+    if (invalid.matches('.field-error')) invalid.tabIndex = -1
     invalid.focus({ preventScroll: true })
     invalid.scrollIntoView?.({ block: 'center' })
   } else if (submitted?.isConnected && document.activeElement === document.body) submitted.focus({ preventScroll: true })

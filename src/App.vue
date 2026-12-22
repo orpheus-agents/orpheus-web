@@ -4,13 +4,16 @@ import AppHeader from './components/AppHeader.vue'
 import EmptyState from './components/EmptyState.vue'
 import SkeletonBlock from './components/SkeletonBlock.vue'
 import ToastList from './components/ToastList.vue'
-import UnsavedChangesDialog from './components/UnsavedChangesDialog.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
+import { useUnsavedGuard } from './composables/useUnsavedChanges'
 import { useAuth } from './composables/useAuth'
 import { provideToasts } from './composables/useToasts'
 const { t } = useI18n()
 const auth = useAuth()
+const { asking, answer, confirmLeave } = useUnsavedGuard()
 const { toasts, push, clear, dismiss, hold, release } = provideToasts()
 async function logout() {
+  if (!await confirmLeave()) return
   try {
     await auth.signOut()
     clear('logout')
@@ -41,6 +44,10 @@ async function logout() {
       </EmptyState>
     </div>
   </main>
-  <UnsavedChangesDialog />
+  <ConfirmDialog
+    :model-value="asking" danger :title="t('catalog.leaveTitle')" :hint="t('catalog.leaveHint')"
+    :action="t('catalog.leave')" :cancel="t('catalog.stay')"
+    @update:model-value="answer(false)" @confirm="answer(true)"
+  />
   <ToastList :toasts="toasts" @dismiss="dismiss" @hold="hold" @release="release" />
 </template>

@@ -12,7 +12,7 @@ import SegmentedControl from '../components/SegmentedControl.vue'
 const { t } = useI18n()
 const {
   data, error, pending, stale, updatedAt, disconnected, refresh, fromLocal, toLocal, filters, filtered, statuses,
-  apply, showAll, changeActivity, changePeriod, page, hasCursor, invalidCursor,
+  apply, applyFilters, showAll, changeActivity, changePeriod, page, hasCursor, invalidCursor,
 } = useSessions()
 const activities = computed(() => [Activity.active, Activity.inactive].map((value) => ({ value, label: t(`sessions.${value}`) })))
 const catalogs = useCatalogs()
@@ -27,22 +27,23 @@ const profileNames = computed(() => {
   <div class="space-y-6">
     <PageHeader section="sessions" :updated-at="updatedAt" :disconnected="(disconnected && !invalidCursor) || catalogs.disconnected.value" :pending="pending" @refresh="refresh(); catalogs.refresh()" />
     <SegmentedControl :model-value="filters.activity" :label="t('sessions.activity')" :options="activities" @update:model-value="changeActivity" />
-    <form class="filters" @submit.prevent="apply">
+    <form class="filters" @submit.prevent="apply()">
       <label><span class="field-label">{{ t('filters.namespace') }}</span><input
         v-model="filters.namespace"
         :aria-label="t('filters.namespace')"
         class="field"
         :placeholder="t('filters.contains')"
-        @keydown.enter="apply"
+        @keydown.enter.prevent="applyFilters"
       ></label>
       <label><span class="field-label">{{ t('filters.externalKey') }}</span><input
         v-model="filters.external_key"
         :aria-label="t('filters.externalKey')"
         class="field"
         :placeholder="t('filters.exactKey')"
-        @change="apply"
+        @keydown.enter.prevent="applyFilters"
+        @change="applyFilters"
       ></label>
-      <label><span class="field-label">{{ t('filters.profile') }}</span><select v-model="filters.profile" :aria-label="t('filters.profile')" class="field" @change="apply">
+      <label><span class="field-label">{{ t('filters.profile') }}</span><select v-model="filters.profile" :aria-label="t('filters.profile')" class="field" @change="applyFilters">
         <option value="">{{ t('filters.allProfiles') }}</option>
         <option v-for="name in profileNames" :key="name" :value="name">{{ name }}</option>
       </select></label>
@@ -51,9 +52,9 @@ const profileNames = computed(() => {
         :aria-label="t('profiles.model')"
         class="field"
         :placeholder="t('filters.contains')"
-        @keydown.enter="apply"
+        @keydown.enter.prevent="applyFilters"
       ></label>
-      <label><span class="field-label">{{ t('sessions.status') }}</span><select v-model="filters.status" :aria-label="t('sessions.status')" class="field" @change="apply">
+      <label><span class="field-label">{{ t('sessions.status') }}</span><select v-model="filters.status" :aria-label="t('sessions.status')" class="field" @change="applyFilters">
         <option value="">{{ t('filters.allStatuses') }}</option>
         <option v-for="value in statuses" :key="value" :value="value">
           {{ t(`status.${value}`) }}

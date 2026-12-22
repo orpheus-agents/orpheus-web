@@ -759,7 +759,8 @@ test('profile and template descriptions support hover and keyboard without openi
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: 'codex', exact: true }).scrollIntoViewIfNeeded()
     await page.getByRole('button', { name: 'codex', exact: true }).click()
-    await expect(page.getByRole('tooltip')).toBeVisible()
+    // Resizing and focus can both schedule a position update on the next frame.
+    await expect(page.getByRole('tooltip')).toBeInViewport({ ratio: 0.99 })
     const box = await page.getByRole('tooltip').boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)

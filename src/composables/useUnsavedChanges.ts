@@ -22,19 +22,23 @@ export function useUnsavedGuard() {
     settle?.(leave)
     settle = undefined
   }
-  const stop = router.beforeEach((to, from) => {
-    // Query changes stay on the same screen and keep its forms.
-    if (to.path === from.path || !unsaved()) return true
+  function confirmLeave() {
+    if (!unsaved()) return true
     answer(false)
     asking.value = true
     return new Promise<boolean>((resolve) => { settle = resolve })
-  })
-  function beforeUnload(event: BeforeUnloadEvent) { if (unsaved()) event.preventDefault() }
+  }
+  const stop = router.beforeEach((to, from) => to.path === from.path || confirmLeave())
+  function beforeUnload(event: BeforeUnloadEvent) {
+    if (!unsaved()) return
+    event.preventDefault()
+    event.returnValue = true
+  }
   onMounted(() => window.addEventListener('beforeunload', beforeUnload))
   onUnmounted(() => {
     stop()
     answer(false)
     window.removeEventListener('beforeunload', beforeUnload)
   })
-  return { asking, answer }
+  return { asking, answer, confirmLeave }
 }

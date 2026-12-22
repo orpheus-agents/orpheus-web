@@ -42,10 +42,10 @@ it('replaces only the previous outcome of the same operation', async () => {
   expect(shown()).toEqual([['error', 'Failed'], ['success', 'Saved']])
   api.push(other, 'success', 'Saved')
   await vi.advanceTimersByTimeAsync(0)
-  expect(shown()).toEqual([['success', 'Saved']])
+  expect(shown()).toEqual([['success', 'Saved'], ['success', 'Saved']])
   api.clear(other)
   await vi.advanceTimersByTimeAsync(0)
-  expect(shown()).toEqual([])
+  expect(shown()).toEqual([['success', 'Saved']])
 })
 it('waits while the reader points at a message and resumes afterwards', async () => {
   api.push(save, 'success', 'Saved')

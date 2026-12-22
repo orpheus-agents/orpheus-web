@@ -45,6 +45,23 @@ for (const mode of [Delivery.direct, Auth.header, Auth.bearer]) {
   })
 }
 
+test('broker validation works without URL.canParse and focuses group errors or editable fields', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(URL, 'canParse', { value: undefined }))
+  await page.goto('/settings/services/new')
+  await page.getByLabel('Name', { exact: true }).fill('Reports')
+  await page.getByLabel('Code', { exact: true }).fill('reports')
+  await page.getByLabel('Description', { exact: true }).fill('Read reports')
+  await page.getByLabel('Service URL').fill('https://reports.test')
+  const names = page.getByLabel('ENV name', { exact: true })
+  await names.fill('REPORTS_URL')
+  const submit = page.getByRole('button', { name: 'Add service' })
+  await submit.click()
+  await expect(page.getByText('Check the number of fields and their assignments.')).toBeFocused()
+  await page.getByRole('combobox', { name: 'Broker authentication' }).selectOption(Auth.basic)
+  await submit.click()
+  await expect(names.nth(1)).toBeFocused()
+})
+
 test('keeps secrets out of errors, associates a bad secret with its row and handles deletion', async ({ page }) => {
   const details: ServiceDetails = {
     code: 'reports', id: sid, created_at: timestamp, updated_at: timestamp, name: 'Reports', description: 'Summary',

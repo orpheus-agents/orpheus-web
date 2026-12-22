@@ -47,6 +47,39 @@ it('filters by substrings while typing, waits for a whole external key and forge
   await vi.advanceTimersByTimeAsync(1000)
   expect(router.currentRoute.value.query).not.toHaveProperty('namespace')
 })
+it('keeps spaces in exact external keys but omits a blank key', async () => {
+  await start('/sessions')
+  state.filters.external_key = ' issue:405 '
+  await state.applyFilters()
+  await flushPromises()
+  expect(query().external_key).toBe(' issue:405 ')
+  state.filters.external_key = '  '
+  await state.applyFilters()
+  await flushPromises()
+  expect(query().external_key).toBeUndefined()
+})
+it('keeps a date draft separate from automatic filters until Apply', async () => {
+  const router = await start('/sessions?activity=inactive')
+  state.filters.period = 'custom'
+  state.changePeriod()
+  state.filters.from = '2026-09-10T00:00:00Z'
+  state.filters.namespace = 'test'
+  await vi.advanceTimersByTimeAsync(350)
+  expect(query()).toMatchObject({ namespace_contains: 'test', last_run_created_from: undefined, last_run_created_to: undefined })
+  expect(state.filters).toMatchObject({ period: 'custom', from: '2026-09-10T00:00:00Z' })
+  state.filters.to = '2026-09-11T00:00:00Z'
+  await state.apply()
+  await flushPromises()
+  state.filters.from = '2026-09-09T00:00:00Z'
+  state.filters.profile = 'default'
+  await state.applyFilters()
+  await flushPromises()
+  expect(query()).toMatchObject({ profile: 'default', last_run_created_from: '2026-09-10T00:00:00Z', last_run_created_to: '2026-09-11T00:00:00Z' })
+  expect(state.filters.from).toBe('2026-09-09T00:00:00Z')
+  await router.push('/sessions?activity=inactive&period=custom&from=2026-09-10T00:00:00Z')
+  await flushPromises()
+  expect(query().last_run_created_from).toBeUndefined()
+})
 it('tells a filtered list from an empty one and clears the filters without leaving past sessions', async () => {
   const router = await start('/sessions?activity=inactive&period=7d&status=failed&namespace=x&external_key=k')
   expect(state.filtered.value).toBe(true)

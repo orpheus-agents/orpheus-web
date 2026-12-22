@@ -21,6 +21,20 @@ it('follows the record until the reader edits it', async () => {
   expect(form.value.name).toBe('c')
   expect(dirty.value).toBe(false)
 })
+it('shows a deferred refresh when edits are undone by hand', async () => {
+  const { record, form, dirty } = setup()
+  form.value.name = 'mine'
+  record.value = { name: 'b', updated: 2 }
+  await nextTick()
+  expect(form.value.name).toBe('mine')
+  form.value.name = 'a'
+  await nextTick()
+  expect(form.value.name).toBe('b')
+  record.value = { name: 'b', updated: 3 }
+  await nextTick()
+  expect(form.value.name).toBe('b')
+  expect(dirty.value).toBe(false)
+})
 it('is clean once the record matches the edits or a saved record replaces them', async () => {
   const { record, form, dirty, reset } = setup()
   form.value.name = 'b'

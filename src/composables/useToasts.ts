@@ -30,7 +30,7 @@ export function provideToasts() {
   const dismiss = (id: number) => drop((toast) => toast.id === id)
   /** The latest outcome of an operation replaces its previous one; failures of other operations stay. */
   function push(source: Source, kind: ToastKind, message: string) {
-    drop((toast) => toast.source === source || (kind === 'success' && toast.kind === kind && toast.message === message))
+    clear(source)
     const toast = { id: ++nextId, kind, message, source }
     toasts.value.push(toast)
     if (!held.size) start(toast)
