@@ -56,9 +56,13 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
     typing.cancel()
     return router.replace({ query: query({ search: filters.search, ...change }) })
   }
-  const search = () => replace({})
+  const draft = computed(() => services ? filters.search.trim() : filters.search)
+  function search() {
+    if (services && draft.value === state.value.search) return
+    return replace({})
+  }
   const typing = useTypingDelay(() => { if (route.name === name) void search() })
-  watch(() => filters.search, (value) => {
+  watch(draft, (value) => {
     if (value !== state.value.search) typing.restart()
     else typing.cancel()
   })
