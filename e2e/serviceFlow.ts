@@ -5,7 +5,7 @@ export async function checkServices(page: Page) {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const field = (name: string) => page.getByLabel(name, { exact: true })
   await page.getByRole('link', { name: 'Services', exact: true }).click()
-  await expect(page.getByText('No services', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Development tools', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Add service' }).click()
   await field('Name').fill('Browser fixture')
   await field('Code').fill('browser-fixture')
@@ -51,6 +51,7 @@ export async function checkServices(page: Page) {
   await save({ delivery: Delivery.direct, broker: null })
   await page.getByRole('link', { name: 'Back to services' }).click()
   await page.getByRole('searchbox').fill('BROWSER-FIXTURE')
+  await expect(page.getByRole('row')).toHaveCount(2)
   await page.getByRole('link', { name: 'Browser fixture', exact: true }).click()
   await button('Delete').click()
   await expect(page.getByRole('alertdialog')).toContainText('Browser fixture')
@@ -58,5 +59,5 @@ export async function checkServices(page: Page) {
   await expect(page.getByRole('searchbox')).toHaveValue('BROWSER-FIXTURE')
   await expect(page.getByText('Nothing found', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Show all', exact: true }).click()
-  await expect(page.getByText('No services', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Development tools', exact: true })).toBeVisible()
 }

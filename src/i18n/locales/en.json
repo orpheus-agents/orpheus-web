@@ -502,6 +502,7 @@
     "loadFailed": "Could not load accounts.",
     "more": "Load more",
     "nothingFound": "Nothing found",
+    "emptyPage": "This page is empty",
     "showAll": "Show all",
     "noActive": "No active records",
     "noInactive": "No inactive records",

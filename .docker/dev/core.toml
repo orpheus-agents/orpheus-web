@@ -3,20 +3,3 @@
 type = "s3"
 bucket = "fixture-credentials"
 region = "us-east-1"
-[services.development]
-id = "d1634f20-53c3-4d08-b988-3b9c489a45a9"
-name = "Development tools"
-description = "Session integration service"
-delivery = "direct"
-endpoint = "https://development.example"
-credentials.token = { env = "DEVELOPMENT_TOKEN" }
-environment.DEVELOPMENT_URL = { from = "endpoint" }
-
-[services.notifications]
-id = "97763320-1b6c-491f-8bbe-54caac5d8568"
-name = "Notifications"
-description = "Run integration service"
-delivery = "direct"
-endpoint = "https://notifications.example"
-credentials.token = { env = "NOTIFICATIONS_TOKEN" }
-environment.NOTIFICATIONS_URL = { from = "endpoint" }

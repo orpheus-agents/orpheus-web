@@ -399,7 +399,7 @@ test('keeps the edited broker key accessible when Direct gains a single row', as
 })
 
 test('adding and removing a blank direct row leaves a new broker form clean', async ({ page }) => {
-  await page.route('**/api/v1/services', route => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/v1/services?**', route => route.fulfill({ json: { items: [], next_cursor: null, prev_cursor: null } }))
   await page.goto('/settings/services/new')
   const delivery = page.getByRole('combobox', { name: 'Delivery' })
   await delivery.selectOption(Delivery.direct)

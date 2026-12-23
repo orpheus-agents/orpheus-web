@@ -10,3 +10,10 @@ INSERT INTO model_profiles (id, name, llm_account_id, model, description, instru
 VALUES ('00000000-0000-4000-8000-000000000002', 'default', '00000000-0000-4000-8000-000000000001', 'fixture-model', 'Default integration profile', '', '{}', true),
        ('00000000-0000-4000-8000-000000000003', 'account', '00000000-0000-4000-8000-000000000001', 'fixture-model', 'Account integration profile', '', '{}', true)
 ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO services (id, code, name, description, endpoint, delivery, environment, credentials)
+VALUES ('d1634f20-53c3-4d08-b988-3b9c489a45a9', 'development', 'Development tools', 'Session integration service',
+        'https://development.example', 'direct', '{"DEVELOPMENT_URL":{"from":"endpoint"}}', '{}'),
+       ('97763320-1b6c-491f-8bbe-54caac5d8568', 'notifications', 'Notifications', 'Run integration service',
+        'https://notifications.example', 'direct', '{"NOTIFICATIONS_URL":{"from":"endpoint"}}', '{}')
+ON CONFLICT (code) DO NOTHING;

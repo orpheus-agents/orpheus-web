@@ -3,17 +3,19 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { RouteLocationRaw } from 'vue-router'
 import type { useCatalogList } from '../composables/useCatalogList'
+import SearchField from './SearchField.vue'
 import CatalogFilters from './CatalogFilters.vue'
 import CatalogPager from './CatalogPager.vue'
 import EmptyState from './EmptyState.vue'
 import PageHeader from './PageHeader.vue'
 import PageState from './PageState.vue'
 /** A paged catalog with activity and name filters. `cards` lays the items out as separate panels. */
-const props = defineProps<{ kind: 'accounts' | 'profiles' | 'templates'; add: RouteLocationRaw; list: ReturnType<typeof useCatalogList<{ items: T[]; next_cursor: string | null; prev_cursor: string | null }>>; disconnected?: boolean; cards?: boolean }>()
+const props = defineProps<{ kind: 'accounts' | 'profiles' | 'templates' | 'services'; add: RouteLocationRaw; list: ReturnType<typeof useCatalogList<{ items: T[]; next_cursor: string | null; prev_cursor: string | null }>>; disconnected?: boolean; cards?: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const { data, error, pending, stale, updatedAt, disconnected: offline, refresh, filters, state, invalidCursor, filtered } = props.list
 const empty = computed(() => {
+  if (data.value?.prev_cursor || data.value?.next_cursor) return { title: t('catalog.emptyPage') }
   if (!filtered.value) return { title: t(`${props.kind}.emptyTitle`), hint: t(`${props.kind}.emptyHint`) }
   if (state.value.search.trim()) return { title: t('catalog.nothingFound'), hint: t('catalog.emptyFiltered') }
   return state.value.activity === 'true' ? { title: t('catalog.noActive'), hint: t(`${props.kind}.emptyHint`) } : { title: t('catalog.noInactive') }
@@ -26,7 +28,8 @@ function refreshAll() { void refresh(); emit('refresh') }
       <RouterLink :to="add" class="button-primary">{{ t(`${kind}.add`) }}</RouterLink>
     </PageHeader>
     <slot name="hint" />
-    <CatalogFilters v-model:search="filters.search" :activity="state.activity" @activity="list.changeActivity" @search="list.search" />
+    <SearchField v-if="kind === 'services'" v-model="filters.search" :label="t('services.search')" @search="list.search" />
+    <CatalogFilters v-else v-model:search="filters.search" :activity="state.activity" @activity="list.changeActivity" @search="list.search" />
     <div v-if="invalidCursor" class="panel" role="alert">
       <EmptyState :title="t('templates.invalidCursorTitle')" :hint="t('templates.invalidCursorHint')">
         <button type="button" class="button" @click="list.firstPage">{{ t('templates.firstPage') }}</button>

@@ -11,7 +11,12 @@ const service: ServiceDetails = {
 const other = { ...service, id: rid, code: 'grafana', name: 'Grafana', description: 'Dashboards' }
 test.beforeEach(async ({ page }) => {
   await mockAPI(page)
-  await page.route('**/api/v1/services', (route) => route.fulfill({ json: { items: [other, service] } }))
+  await page.route('**/api/v1/services?**', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const text = query.get('search')?.toLowerCase() ?? ''
+    const items = [other, service].filter(item => item.description.toLowerCase().includes(text))
+    return route.fulfill({ json: { items, next_cursor: null, prev_cursor: null } })
+  })
   await page.route(`**/api/v1/services/${sid}`, (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fulfill({ json: service })))
 })
 const description = (page: Page) => page.getByLabel('Description', { exact: true })
@@ -245,7 +250,7 @@ for (const width of [320, 390]) {
 
 test('the service search lives in the URL and survives a visit to a card', async ({ page }) => {
   await page.goto('/settings/services')
-  await page.getByRole('searchbox').fill('SUMMARIES')
+  await page.getByRole('searchbox').fill('  SUMMARIES  ')
   await expect(page.getByRole('row')).toHaveCount(2)
   await expect(page).toHaveURL(/search=SUMMARIES$/)
   await page.getByRole('cell', { name: 'reports', exact: true }).click()
@@ -268,4 +273,79 @@ test('an empty filter says so and offers every record', async ({ page }) => {
   await page.getByRole('button', { name: 'Show all' }).click()
   await expect(page.getByRole('link', { name: 'default', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/active=all$/)
+})
+
+test('services use server cursors, without an activity filter', async ({ page }) => {
+  let deleted = false
+  await page.route(`**/api/v1/services/${sid}`, route => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    deleted = true
+    return route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/services?**', route => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.has('active')).toBe(false)
+    expect(query.has('name_contains')).toBe(false)
+    const second = query.get('cursor') === 'more'
+    if (second && deleted) return route.fulfill({ json: { items: [], next_cursor: null, prev_cursor: 'back' } })
+    return route.fulfill({ json: { items: [second ? service : other], next_cursor: second ? null : 'more', prev_cursor: second ? 'back' : null } })
+  })
+  await page.goto('/settings/services')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/cursor=more/)
+  await page.getByRole('link', { name: 'Reports', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click()
+  await expect(page.getByText('This page is empty', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Grafana', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/cursor=back/)
+  await page.getByRole('combobox').selectOption('25')
+  await expect(page).toHaveURL(/services\?limit=25$/)
+})
+
+test('only an effective service search change restarts paging', async ({ page }) => {
+  await page.route('**/api/v1/services?**', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor')
+    return route.fulfill({ json: { items: [cursor === 'more' ? service : other], next_cursor: cursor === 'last' ? null : 'last', prev_cursor: cursor ? 'back' : null } })
+  })
+  await page.goto('/settings/services?search=report&cursor=more&page=2')
+  await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible()
+  const search = page.getByRole('searchbox')
+  await page.clock.install()
+  await search.fill(' report ')
+  await page.clock.runFor(500)
+  await search.press('Enter')
+  await expect(page).toHaveURL(/cursor=more&page=2$/)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page).toHaveURL(/cursor=last&page=3$/)
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
+  await search.fill('unfinished')
+  await page.goBack()
+  await expect(search).toHaveValue('report')
+  await page.clock.runFor(500)
+  await expect(page).toHaveURL(/cursor=more&page=2$/)
+  await search.fill('other')
+  await page.clock.runFor(500)
+  await expect(page).toHaveURL(/services\?search=other$/)
+})
+
+test('fixing the service page number keeps an in-progress search', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/services?**', async route => {
+    await held
+    return route.fulfill({ json: { items: [service], next_cursor: null, prev_cursor: null } })
+  })
+  await page.goto('/settings/services?search=report&cursor=more&page=2')
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
+  const search = page.getByRole('searchbox')
+  await search.fill('reports')
+  release()
+  await expect(page).toHaveURL(/search=report&cursor=more$/)
+  await expect(search).toHaveValue('reports')
+  await page.clock.runFor(500)
+  await expect(page).toHaveURL(/services\?search=reports$/)
 })
