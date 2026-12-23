@@ -11,7 +11,12 @@ const service: ServiceDetails = {
 const other = { ...service, id: rid, code: 'grafana', name: 'Grafana', description: 'Dashboards' }
 test.beforeEach(async ({ page }) => {
   await mockAPI(page)
-  await page.route('**/api/v1/services', (route) => route.fulfill({ json: { items: [other, service] } }))
+  await page.route('**/api/v1/services?**', (route) => {
+    const query = new URL(route.request().url()).searchParams
+    const text = query.get('search')?.toLowerCase() ?? ''
+    const items = [other, service].filter(item => item.description.toLowerCase().includes(text))
+    return route.fulfill({ json: { items, next_cursor: null, prev_cursor: null } })
+  })
   await page.route(`**/api/v1/services/${sid}`, (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fulfill({ json: service })))
 })
 const description = (page: Page) => page.getByLabel('Description', { exact: true })
@@ -268,4 +273,23 @@ test('an empty filter says so and offers every record', async ({ page }) => {
   await page.getByRole('button', { name: 'Show all' }).click()
   await expect(page.getByRole('link', { name: 'default', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/active=all$/)
+})
+
+test('services use server cursors, without an activity filter', async ({ page }) => {
+  await page.route('**/api/v1/services?**', route => {
+    const query = new URL(route.request().url()).searchParams
+    expect(query.has('active')).toBe(false)
+    expect(query.has('name_contains')).toBe(false)
+    const second = query.get('cursor') === 'more'
+    return route.fulfill({ json: { items: [second ? service : other], next_cursor: second ? null : 'more', prev_cursor: second ? 'back' : null } })
+  })
+  await page.goto('/settings/services')
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/cursor=more/)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Grafana', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/cursor=back/)
+  await page.getByRole('combobox').selectOption('25')
+  await expect(page).toHaveURL(/services\?limit=25$/)
 })

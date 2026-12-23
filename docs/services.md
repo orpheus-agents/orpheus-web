@@ -1,14 +1,7 @@
 # Services
 
-This guide covers Orpheus v0.25.0. If you run the [pinned development
-stack](../api/upstream.lock.json) with v0.24.0, check for a matching
-service in TOML before deleting a record. That release can reuse the file's
-endpoint and credentials on the next launch. Follow the [core upgrade
-guide](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/services.md#upgrading)
-before switching to the database alone.
-
 Open **Settings → Services** to search database records by name,
-code or description. The search is part of the page address.
+code or description. Search covers the whole catalog. The page address keeps the search, page size and cursor. Changing the search or page size returns to the first page.
 Use **Add service** to register an endpoint. Workflows select a service by its
 code, which stays fixed after creation.
 
@@ -31,7 +24,7 @@ the visible credentials. If another mode has unsaved credential edits, cancel
 the confirmation to review them or confirm to discard them. **Discard changes**
 resets all modes on an existing service.
 
-Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/service-broker.md#setup).
+Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.26.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
 
 A literal takes one line. Paste several lines, or open the multiline field with the

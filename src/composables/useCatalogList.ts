@@ -14,12 +14,12 @@ type Query = NonNullable<operations['get_templates']['parameters']['query']>
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 /** The list state lives in the URL: activity, search, page size, cursor and the page counter. */
-export function catalogList(query: LocationQuery) {
-  const activity: CatalogActivity = query.active === 'false' || query.active === 'all' ? query.active : 'true'
+export function catalogList(query: LocationQuery, services = false) {
+  const activity: CatalogActivity = services ? 'all' : query.active === 'false' || query.active === 'all' ? query.active : 'true'
   const limit = PAGE_SIZES.find((size) => String(size) === query.limit) ?? DEFAULT_LIMIT
   const cursor = text(query.cursor) || undefined
   const page = cursor ? Math.max(1, Number.parseInt(text(query.page), 10) || 1) : 1
-  const search = text(query.name_contains)
+  const search = text(services ? query.search : query.name_contains)
   const request: Query = {
     active: activity === 'all' ? undefined : activity === 'true',
     name_contains: search.trim() ? search : undefined,
@@ -32,7 +32,8 @@ export function catalogList(query: LocationQuery) {
 export function useCatalogList<T>(name: string, load: (signal: AbortSignal, query: Query) => Promise<T & { prev_cursor: string | null }>) {
   const route = useRoute()
   const router = useRouter()
-  const state = computed(() => catalogList(route.query))
+  const services = name === 'services'
+  const state = computed(() => catalogList(route.query, services))
   const filters = reactive({ search: '' })
   watch(() => state.value.search, (search) => { filters.search = search }, { immediate: true })
 
@@ -40,8 +41,8 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
   function query(change: { activity?: CatalogActivity; search?: string; limit?: number }): LocationQueryRaw {
     const { activity, search, limit } = { ...state.value, ...change }
     return {
-      active: activity === 'true' ? undefined : activity,
-      name_contains: search.trim() ? search : undefined,
+      active: services || activity === 'true' ? undefined : activity,
+      [services ? 'search' : 'name_contains']: search.trim() ? search : undefined,
       limit: limit === DEFAULT_LIMIT ? undefined : limit,
     }
   }

@@ -200,7 +200,7 @@ export type paths = {
         };
         /**
          * List configured services
-         * @description Returns the complete catalog sorted by code from the database. No provider or credential lookups are performed.
+         * @description Returns a page ordered by service code. Cursors are bound to the filters. No provider or credential lookups are performed.
          */
         get: operations["get_services"];
         put?: never;
@@ -866,6 +866,8 @@ export type components = {
         };
         Services: {
             items: components["schemas"]["Service"][];
+            next_cursor: string | null;
+            prev_cursor: string | null;
         };
         AccountLimitWindow: {
             /** Format: double */
@@ -2435,14 +2437,21 @@ export interface operations {
     };
     get_services: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Match any of these exact codes. Repeat the parameter for multiple codes. Incompatible with search. */
+                code?: string[];
+                /** @description Literal substring of code, name or description using simple Unicode case folding. Straße matches STRAẞE but not STRASSE. Include at least one non-whitespace character. Non-ASCII search requires UTF-8 database and client encodings. Incompatible with code. */
+                search?: string;
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Configured services */
+            /** @description One page with null cursors at the respective boundaries. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2453,6 +2462,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid query parameters or cursor */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

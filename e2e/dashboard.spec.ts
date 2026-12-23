@@ -70,7 +70,7 @@ for (const locale of ['en', 'ru'] as const) {
       for (const item of [currentRun, previousRun]) {
         await page.route(`**/api/v1/sessions/${sid}/runs/${item.id}`, (route) => route.fulfill({ json: item }))
       }
-      await page.route('**/api/v1/services', () => { throw new Error('History requested the current catalog') })
+      await page.route('**/api/v1/services*', () => { throw new Error('History requested the current catalog') })
       await page.goto(`/sessions/${sid}/runs/${rid}`)
       const sessionCard = page.locator('section').filter({ has: page.getByRole('heading', { name: locale === 'en' ? 'Configuration' : 'Конфигурация', exact: true }) })
       const runCard = page.locator('aside section').filter({ has: page.getByRole('heading', { name: locale === 'en' ? 'Run #3' : 'Запуск №3', exact: true }) })
