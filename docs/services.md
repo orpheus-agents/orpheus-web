@@ -69,6 +69,11 @@ a new UUID and requires new tokens.
 
 ## Upgrading from a configuration-backed catalog
 
-If you still have services in TOML, register their codes in the database
-before upgrading and remove the old `[services.*]` sections. Verify the codes
-before restarting workers. Follow the [Orpheus upgrade guide](https://github.com/orpheus-agents/orpheus/blob/v0.26.0/docs/services.md#upgrading).
+If the current API supports service settings, register missing TOML services
+in the database before upgrading. Keep their codes. For databases before
+migration 43, follow the [separate migration sequence](https://github.com/orpheus-agents/orpheus/blob/v0.26.0/docs/services.md#databases-before-migration-43)
+to migrate first and register services through the updated API.
+
+In both cases, remove the old `[services.*]` sections before starting the
+new API and workers. Verify the codes before starting workers. See the
+[Orpheus upgrade guide](https://github.com/orpheus-agents/orpheus/blob/v0.26.0/docs/services.md#upgrading).
