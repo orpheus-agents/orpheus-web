@@ -330,3 +330,22 @@ test('only an effective service search change restarts paging', async ({ page })
   await page.clock.runFor(500)
   await expect(page).toHaveURL(/services\?search=other$/)
 })
+
+test('fixing the service page number keeps an in-progress search', async ({ page }) => {
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/services?**', async route => {
+    await held
+    return route.fulfill({ json: { items: [service], next_cursor: null, prev_cursor: null } })
+  })
+  await page.goto('/settings/services?search=report&cursor=more&page=2')
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000))
+  const search = page.getByRole('searchbox')
+  await search.fill('reports')
+  release()
+  await expect(page).toHaveURL(/search=report&cursor=more$/)
+  await expect(search).toHaveValue('reports')
+  await page.clock.runFor(500)
+  await expect(page).toHaveURL(/services\?search=reports$/)
+})

@@ -62,7 +62,8 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
   }
   const typing = useTypingDelay(() => { if (route.name === name) void search() })
   // Back/Forward can restore another service page with the same applied term.
-  watch([() => state.value.search, () => services && route.fullPath], ([term]) => {
+  // An automatic correction of just the display counter is not navigation.
+  watch([() => state.value.search, () => services && state.value.cursor, () => services && state.value.limit], ([term]) => {
     typing.cancel()
     filters.search = term
   }, { immediate: true })
