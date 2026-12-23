@@ -1,5 +1,12 @@
 # Services
 
+This guide covers Orpheus v0.25.0. If you run the [pinned development
+stack](../api/upstream.lock.json) with v0.24.0, check for a matching
+service in TOML before deleting a record. That release can reuse the file's
+endpoint and credentials on the next launch. Follow the [core upgrade
+guide](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/services.md#upgrading)
+before switching to the database alone.
+
 Open **Settings → Services** to search database records by name,
 code or description. The search is part of the page address.
 Use **Add service** to register an endpoint. Workflows select a service by its
@@ -24,7 +31,7 @@ the visible credentials. If another mode has unsaved credential edits, cancel
 the confirmation to review them or confirm to discard them. **Discard changes**
 resets all modes on an existing service.
 
-Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.24.0/docs/service-broker.md#setup).
+Before enabling broker delivery, follow the [core broker setup](https://github.com/orpheus-agents/orpheus/blob/v0.25.0/docs/service-broker.md#setup).
 Supply the same independent `BROKER_ENCRYPTION_KEY` to the API and broker only.
 
 A literal takes one line. Paste several lines, or open the multiline field with the
@@ -42,11 +49,27 @@ SAML application to trusted operators or enforce write permissions at the
 ingress. Anonymous mode allows anyone with access to edit settings. Reserve it
 for isolated, trusted environments.
 
-Session and run details link each code to the service recorded when the selection
-was saved. A code without a link has no surviving database reference. Recreating
-a code does not reconnect old records. A running process keeps its environment. Deleting a broker service immediately
-invalidates access for running clients, even if the same code exists in TOML.
+Session and run details link each code to the record selected at admission.
+Deleting that record removes the link from history. If you reuse the code,
+the link stays empty, but a queued run or a new process in a resumed session
+can use the replacement service's endpoint and credentials.
 
-The list excludes services defined only in TOML. A database record takes
-precedence at launch. Deleting it can reactivate a TOML definition with the same
-code. Check workflows and scheduled tasks before deleting a service.
+A running direct client keeps its original credentials. When you rotate a
+key on the same record, the broker uses the new key on the next request.
+
+## Delete a service
+
+The worker looks up each saved code when it starts an agent or hook.
+If the service is missing, that process cannot start.
+
+1. Remove the code from workflows, file hooks and Space schedules. Check
+   pending connector retries that can still submit the old workflow.
+2. Check queued and running jobs for the code in both the session settings
+   and the run's hook services. Wait for those runs and their final hooks
+   to finish, or cancel the runs and wait for cleanup.
+3. Check idle sessions you plan to resume. They keep their original selection
+   even after a workflow edit. Start a new session without the service if
+   you need to continue the work after deletion.
+
+Deleting the record revokes its broker tokens. Recreating the code assigns
+a new UUID and requires new tokens.
