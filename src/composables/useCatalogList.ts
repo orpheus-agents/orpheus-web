@@ -35,7 +35,6 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
   const services = name === 'services'
   const state = computed(() => catalogList(route.query, services))
   const filters = reactive({ search: '' })
-  watch(() => state.value.search, (search) => { filters.search = search }, { immediate: true })
 
   // Filters and page size restart the walk from the first page.
   function query(change: { activity?: CatalogActivity; search?: string; limit?: number }): LocationQueryRaw {
@@ -62,6 +61,11 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
     return replace({})
   }
   const typing = useTypingDelay(() => { if (route.name === name) void search() })
+  // Back/Forward can restore another service page with the same applied term.
+  watch([() => state.value.search, () => services && route.fullPath], ([term]) => {
+    typing.cancel()
+    filters.search = term
+  }, { immediate: true })
   watch(draft, (value) => {
     if (value !== state.value.search) typing.restart()
     else typing.cancel()
