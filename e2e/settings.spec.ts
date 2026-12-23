@@ -250,7 +250,7 @@ for (const width of [320, 390]) {
 
 test('the service search lives in the URL and survives a visit to a card', async ({ page }) => {
   await page.goto('/settings/services')
-  await page.getByRole('searchbox').fill('SUMMARIES')
+  await page.getByRole('searchbox').fill('  SUMMARIES  ')
   await expect(page.getByRole('row')).toHaveCount(2)
   await expect(page).toHaveURL(/search=SUMMARIES$/)
   await page.getByRole('cell', { name: 'reports', exact: true }).click()
@@ -276,17 +276,28 @@ test('an empty filter says so and offers every record', async ({ page }) => {
 })
 
 test('services use server cursors, without an activity filter', async ({ page }) => {
+  let deleted = false
+  await page.route(`**/api/v1/services/${sid}`, route => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    deleted = true
+    return route.fulfill({ status: 204 })
+  })
   await page.route('**/api/v1/services?**', route => {
     const query = new URL(route.request().url()).searchParams
     expect(query.has('active')).toBe(false)
     expect(query.has('name_contains')).toBe(false)
     const second = query.get('cursor') === 'more'
+    if (second && deleted) return route.fulfill({ json: { items: [], next_cursor: null, prev_cursor: 'back' } })
     return route.fulfill({ json: { items: [second ? service : other], next_cursor: second ? null : 'more', prev_cursor: second ? 'back' : null } })
   })
   await page.goto('/settings/services')
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/cursor=more/)
+  await page.getByRole('link', { name: 'Reports', exact: true }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click()
+  await expect(page.getByText('This page is empty', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Grafana', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/cursor=back/)

@@ -15,6 +15,7 @@ const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 const { data, error, pending, stale, updatedAt, disconnected: offline, refresh, filters, state, invalidCursor, filtered } = props.list
 const empty = computed(() => {
+  if (data.value?.prev_cursor || data.value?.next_cursor) return { title: t('catalog.emptyPage') }
   if (!filtered.value) return { title: t(`${props.kind}.emptyTitle`), hint: t(`${props.kind}.emptyHint`) }
   if (state.value.search.trim()) return { title: t('catalog.nothingFound'), hint: t('catalog.emptyFiltered') }
   return state.value.activity === 'true' ? { title: t('catalog.noActive'), hint: t(`${props.kind}.emptyHint`) } : { title: t('catalog.noInactive') }

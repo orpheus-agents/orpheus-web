@@ -66,3 +66,9 @@ If the service is missing, that process cannot start.
 
 Deleting the record revokes its broker tokens. Recreating the code assigns
 a new UUID and requires new tokens.
+
+## Upgrading from a configuration-backed catalog
+
+If you still have services in TOML, register their codes in the database
+before upgrading and remove the old `[services.*]` sections. Verify the codes
+before restarting workers. Follow the [Orpheus upgrade guide](https://github.com/orpheus-agents/orpheus/blob/v0.26.0/docs/services.md#upgrading).

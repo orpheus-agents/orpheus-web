@@ -19,7 +19,7 @@ export function catalogList(query: LocationQuery, services = false) {
   const limit = PAGE_SIZES.find((size) => String(size) === query.limit) ?? DEFAULT_LIMIT
   const cursor = text(query.cursor) || undefined
   const page = cursor ? Math.max(1, Number.parseInt(text(query.page), 10) || 1) : 1
-  const search = text(services ? query.search : query.name_contains)
+  const search = services ? text(query.search).trim() : text(query.name_contains)
   const request: Query = {
     active: activity === 'all' ? undefined : activity === 'true',
     name_contains: search.trim() ? search : undefined,
@@ -42,7 +42,7 @@ export function useCatalogList<T>(name: string, load: (signal: AbortSignal, quer
     const { activity, search, limit } = { ...state.value, ...change }
     return {
       active: services || activity === 'true' ? undefined : activity,
-      [services ? 'search' : 'name_contains']: search.trim() ? search : undefined,
+      ...(services ? { search: search.trim() || undefined } : { name_contains: search.trim() ? search : undefined }),
       limit: limit === DEFAULT_LIMIT ? undefined : limit,
     }
   }
