@@ -178,6 +178,9 @@ Cursor pages also carry an `at` anchor for the window that issued the cursor,
 so pagination and reloading a cursor URL preserve the exact API filters.
 Returning to the first page resumes the rolling window.
 
+Current and past lists use `exclude` to skip agent instructions, hook settings and final messages on every page and refresh.
+Opening a session fetches the complete record.
+
 Session details show the latest run by default; the run tabs open any previous
 run by a stable URL. The open view is part of the URL (`?tab=broker`), so it survives
 reloads and switching runs. The selected tab uses the same run snapshot as the

@@ -6,7 +6,7 @@ import ru from './locales/ru.json'
 it('covers generated enum values used by dynamic translation keys in both languages', () => {
   const groups = [
     ['status', [api.RunStatus, api.HookResultStatus, api.ToolCallStatus, api.AccountLimitItemState, api.SandboxStateState, api.RunAgent_statusAnyOf0]],
-    ['phase', [api.RunPhaseAnyOf0, api.SessionPhaseAnyOf0, api.ErrorPhaseAnyOf0]],
+    ['phase', [api.RunPhaseAnyOf0, api.SessionFieldsPhaseAnyOf0, api.ErrorPhaseAnyOf0]],
     ['observation', [api.RunObservationAnyOf0]],
     ['history', [api.MessageRole, api.MessageKindAnyOf0]],
     ['delivery', [api.MessageDelivery_statusAnyOf0]],

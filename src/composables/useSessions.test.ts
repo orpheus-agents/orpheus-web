@@ -3,7 +3,7 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { ApiError, get } from '../api/client'
-import { RunStatus, type operations } from '../api/generated'
+import { RunStatus, SessionExclude, type operations } from '../api/generated'
 import { useSessions } from './useSessions'
 import { useSettings } from './useSettings'
 
@@ -27,6 +27,18 @@ beforeEach(() => {
   vi.mocked(get).mockResolvedValue({ items: [], next_cursor: 'next' })
 })
 afterEach(() => { wrapper?.unmount(); vi.useRealTimers(); vi.resetAllMocks() })
+it.each(['/sessions', '/sessions?activity=inactive'])('omits large fields on %s including refresh and pagination', async (path) => {
+  const router = await start(path)
+  const exclude = [SessionExclude.configuration_agent_instructions, SessionExclude.configuration_hooks, SessionExclude.final_message]
+  expect(query().exclude).toEqual(exclude)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(query().exclude).toEqual(exclude)
+  await state.page('next')
+  await flushPromises()
+  expect(query()).toMatchObject({ cursor: 'next', exclude })
+  expect(router.currentRoute.value.query).not.toHaveProperty('exclude')
+})
 it('filters by substrings while typing, waits for a whole external key and forgets pending text when the list is left', async () => {
   const router = await start('/sessions?cursor=c')
   state.filters.model = 'gp'

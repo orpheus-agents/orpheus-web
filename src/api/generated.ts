@@ -1381,7 +1381,7 @@ export type components = {
         /** SessionPage */
         SessionPage: {
             /** Items */
-            items: components["schemas"]["Session"][];
+            items: components["schemas"]["SessionListItem"][];
             /** Next Cursor */
             next_cursor: string | null;
         };
@@ -1440,7 +1440,7 @@ export type components = {
             status: components["schemas"]["RunStatus"];
             /**
              * Stop Method
-             * @description How cancellation stopped agent execution. Null until confirmed, or if the run was cancelled before the first dispatch attempt, including user-requested cancellation.
+             * @description Cancellation method. Null before a method is recorded or when cancelled before the first dispatch attempt. Forced cancellation may retire an unresponsive sandbox while its process is still running. In that case the sandbox moves from deleting to deleted once AgentBox confirms deletion or absence.
              */
             stop_method: RunStop_methodAnyOf0 | null;
             /** Stop Reason */
@@ -1553,8 +1553,7 @@ export type components = {
             /** @description Ordered user messages accepted atomically for the active run. */
             messages: components["schemas"]["TextMessage"][];
         };
-        /** Session */
-        Session: {
+        SessionFields: {
             /** @description Immutable policy allowing subsequent runs. False means the sandbox is deleted after the first run terminates; session history remains available. */
             allow_multiple_runs: boolean;
             /**
@@ -1563,21 +1562,19 @@ export type components = {
              */
             last_run_created_at: string;
             usage: components["schemas"]["Usage"];
-            phase: SessionPhaseAnyOf0 | null;
+            phase: SessionFieldsPhaseAnyOf0 | null;
             /** @description Logical integration or workflow name. Opaque identifier, 1–128 UTF-8 bytes; no NUL or whitespace-only value. Compared exactly, without normalization. */
             namespace: string | null;
             /** @description Source-qualified external object key; not unique across sessions. Opaque identifier, 1–512 UTF-8 bytes; no NUL or whitespace-only value. Compared exactly, without normalization. */
             external_key: string | null;
             /** Active Run Id */
             active_run_id: string | null;
-            configuration: components["schemas"]["Configuration"];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             error: components["schemas"]["Error"] | null;
-            final_message: components["schemas"]["Message"] | null;
             /**
              * Id
              * Format: uuid
@@ -1591,6 +1588,28 @@ export type components = {
             sandbox: components["schemas"]["SandboxState"];
             status: components["schemas"]["RunStatus"];
         };
+        Session: components["schemas"]["SessionFields"] & {
+            configuration: components["schemas"]["Configuration"];
+            final_message: components["schemas"]["Message"] | null;
+        };
+        SessionListItem: components["schemas"]["SessionFields"] & {
+            configuration: components["schemas"]["SessionListConfiguration"];
+            /** @description Omitted only when excluded. Null when the latest run has no final message. */
+            final_message?: components["schemas"]["Message"] | null;
+        };
+        SessionListConfiguration: {
+            agent: {
+                profile: string;
+                model: string;
+                opencode?: components["schemas"]["OpenCodeProfile"];
+                instructions?: string;
+            };
+            sandbox: components["schemas"]["SandboxConfiguration"];
+            limits: components["schemas"]["Limits"];
+            hooks?: components["schemas"]["HooksConfiguration"];
+        };
+        /** @enum {string} */
+        SessionExclude: SessionExclude;
         /** TextMessage */
         TextMessage: {
             /** @description External message or event key; not unique and not sent to the harness. Opaque identifier, 1–512 UTF-8 bytes; no NUL or whitespace-only value. Compared exactly, without normalization. */
@@ -1797,7 +1816,10 @@ export type SandboxInput = components['schemas']['SandboxInput'];
 export type SandboxState = components['schemas']['SandboxState'];
 export type CreateRun = components['schemas']['CreateRun'];
 export type SendMessage = components['schemas']['SendMessage'];
+export type SessionFields = components['schemas']['SessionFields'];
 export type Session = components['schemas']['Session'];
+export type SessionListItem = components['schemas']['SessionListItem'];
+export type SessionListConfiguration = components['schemas']['SessionListConfiguration'];
 export type TextMessage = components['schemas']['TextMessage'];
 export type TextResult = components['schemas']['TextResult'];
 export type ToolCall = components['schemas']['ToolCall'];
@@ -2975,6 +2997,8 @@ export interface operations {
     list_sessions: {
         parameters: {
             query?: {
+                /** @description Comma-separated fields to omit from each item. Omit the parameter for full sessions. Exclusions do not affect filtering, sort order or cursors. */
+                exclude?: components["schemas"]["SessionExclude"][];
                 /** @description Whether the latest run is unfinished; combined with status using AND. */
                 activity?: PathsApiV1SessionsGetParametersQueryActivity;
                 /** @description Timestamp used for order and cursor position. */
@@ -4492,12 +4516,17 @@ export enum SandboxStateState {
     deleted = "deleted",
     unavailable = "unavailable"
 }
-export enum SessionPhaseAnyOf0 {
+export enum SessionFieldsPhaseAnyOf0 {
     preparation = "preparation",
     after_create = "after_create",
     before_run = "before_run",
     agent = "agent",
     after_run = "after_run"
+}
+export enum SessionExclude {
+    configuration_agent_instructions = "configuration.agent.instructions",
+    configuration_hooks = "configuration.hooks",
+    final_message = "final_message"
 }
 export enum TextResultType {
     text = "text"
