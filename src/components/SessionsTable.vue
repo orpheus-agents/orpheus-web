@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import type { Session } from '../api/generated'
+import type { SessionListItem } from '../api/generated'
 import type { CatalogDescriptions } from '../composables/useCatalogs'
 import { useRowLink } from '../composables/useRowLink'
 import { formatCompactNumber, formatNumber } from '../format'
 import DescribedName from './DescribedName.vue'
 import StatusBadge from './StatusBadge.vue'
 import RelativeTime from './RelativeTime.vue'
-defineProps<{ sessions: Session[]; profiles?: CatalogDescriptions }>()
+defineProps<{ sessions: SessionListItem[]; profiles?: CatalogDescriptions }>()
 const { t, locale } = useI18n()
 const open = useRowLink()
 </script>

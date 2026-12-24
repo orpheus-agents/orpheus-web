@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ApiError, get } from '../api/client'
 import {
   RunStatus,
+  SessionExclude,
   PathsApiV1SessionsGetParametersQueryActivity as Activity,
   PathsApiV1SessionsGetParametersQuerySort as Sort,
   PathsApiV1SessionsGetParametersQueryOrder as Order,
@@ -61,6 +62,7 @@ export function useSessions() {
       sort: Sort.last_run_created_at,
       order: Order.desc,
       limit: 50,
+      exclude: [SessionExclude.configuration_agent_instructions, SessionExclude.configuration_hooks, SessionExclude.final_message],
       namespace_contains: string(q.namespace).trim() || undefined,
       profile: string(q.profile) || undefined,
       model_contains: string(q.model).trim() || undefined,

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { checkServices } from './serviceFlow'
 import { checkLLMCatalog, checkOpenCodeAccount } from './catalogFlow'
-import { AnalyticsOverviewBucket, ErrorDetailCode, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window } from '../src/api/generated'
+import { type SessionPage, AnalyticsOverviewBucket, ErrorDetailCode, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window } from '../src/api/generated'
 const saml = !!process.env.INTEGRATION_SAML
 
 async function checkTemplates(page: Page, origin: string) {
@@ -144,7 +144,13 @@ test('production nginx, pinned core and browser auth work together', async ({ pa
   await page.getByLabel('Profile', { exact: true }).selectOption('default')
   const filteredResponse = await filtered
   expect(filteredResponse.status()).toBe(200)
-  expect((await filteredResponse.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id: sid })]))
+  const sessions: SessionPage = await filteredResponse.json()
+  const item = sessions.items.find((row) => row.id === sid)
+  expect(item).toBeDefined()
+  expect(item).not.toHaveProperty('configuration.agent.instructions')
+  expect(item).not.toHaveProperty('configuration.hooks')
+  expect(item).not.toHaveProperty('final_message')
+  expect(item?.configuration.agent.profile).toBe('default')
   await expect(page.getByRole('link', { name: sid.slice(0, 8), exact: true })).toBeVisible()
   await page.getByLabel('Model', { exact: true }).fill('no-matching-model')
   await expect(page.getByText('Nothing found', { exact: true })).toBeVisible()
