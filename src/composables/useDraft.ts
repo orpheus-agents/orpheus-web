@@ -14,5 +14,11 @@ export function useDraft<R, T extends object>(record: () => R, fields: (record: 
     if (!editing) reset()
     else if (next === JSON.stringify(form.value)) baseline.value = next
   })
-  return { form, dirty, reset }
+  // Compare partial updates with the draft's starting point, even if polling
+  // has since replaced the record.
+  function changed(key: keyof T) {
+    const original: T = JSON.parse(baseline.value)
+    return JSON.stringify(form.value[key]) !== JSON.stringify(original[key])
+  }
+  return { form, dirty, reset, changed }
 }

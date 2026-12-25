@@ -37,3 +37,14 @@ test('generation preserves string precision and emits runtime enum constants', a
   assert.match(generated, /export enum CounterState/)
   assert.equal(await generate(spec), generated)
 })
+
+test('named enum arrays keep their schema and a single runtime enum', async () => {
+  const spec = Buffer.from(JSON.stringify({
+    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {},
+    components: { schemas: { Choices: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } } } },
+  }))
+  const generated = await generate(spec)
+  assert.match(generated, /Choices: Choices\[\]/)
+  assert.match(generated, /export enum Choices/)
+  assert.doesNotMatch(generated, /export type Choices =/)
+})

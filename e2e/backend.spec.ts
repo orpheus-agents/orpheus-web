@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { checkServices } from './serviceFlow'
 import { checkLLMCatalog, checkOpenCodeAccount } from './catalogFlow'
-import { type SessionPage, AnalyticsOverviewBucket, ErrorDetailCode, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window } from '../src/api/generated'
+import { TemplateHarnesses as Harness, type SessionPage, AnalyticsOverviewBucket, ErrorDetailCode, PathsApiV1AnalyticsOverviewGetParametersQueryWindow as Window } from '../src/api/generated'
 const saml = !!process.env.INTEGRATION_SAML
 
 async function checkTemplates(page: Page, origin: string) {
@@ -9,6 +9,10 @@ async function checkTemplates(page: Page, origin: string) {
   await expect(page.getByRole('link', { name: 'codex', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Add template' }).click()
   await page.getByLabel('AgentBox template').fill('missing')
+  const codex = page.getByRole('checkbox', { name: 'Codex', exact: true })
+  const opencode = page.getByRole('checkbox', { name: 'OpenCode' })
+  await opencode.check()
+  await codex.check()
   await page.getByRole('button', { name: 'Add template' }).click()
   await expect(page.getByText('This AgentBox project has no such template.', { exact: true })).toBeVisible()
   await page.getByLabel('AgentBox template').fill('team/codex')
@@ -23,7 +27,7 @@ async function checkTemplates(page: Page, origin: string) {
   expect(created.request().headers()['authorization']).toBeUndefined()
   expect(created.request().headers()['x-orpheus-csrf']).toBe('1')
   const record = await created.json()
-  expect(record).toMatchObject({ template_name: 'team/codex', tag: 'v1', active: true })
+  expect(record).toMatchObject({ template_name: 'team/codex', tag: 'v1', harnesses: [Harness.codex, Harness.opencode], active: true })
   const path = `/api/v1/templates/${record.id}`
   await expect(page.getByRole('heading', { name: 'team/codex:v1', exact: true })).toBeVisible()
   const createSession = (key = crypto.randomUUID()) => page.request.post('/api/v1/sessions', {
@@ -43,13 +47,28 @@ async function checkTemplates(page: Page, origin: string) {
   await page.getByLabel('Description', { exact: true }).fill('Description from the browser')
   const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === path)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  expect((await saved).ok()).toBe(true)
+  const descriptionPatch = await saved
+  expect(descriptionPatch.ok()).toBe(true)
+  expect(descriptionPatch.request().postDataJSON()).toEqual({ description: 'Description from the browser' })
   await expect(page.getByText('Template saved', { exact: true })).toBeVisible()
   expect((await (await page.request.get(path)).json()).description).toBe('Description from the browser')
+  await codex.uncheck()
+  const changed = page.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === path)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await changed).request().postDataJSON()).toEqual({ harnesses: [Harness.opencode] })
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await page.reload()
+  await expect(opencode).toBeChecked()
+  await expect(codex).not.toBeChecked()
+  const mismatch = await createSession()
+  expect(mismatch.status()).toBe(422)
+  expect((await mismatch.json()).error).toMatchObject({ code: 'validation_error', details: [{ code: ErrorDetailCode.incompatible_harness }] })
+  expect(await (await createSession(sessionKey)).json()).toEqual(acceptance)
+
   await page.getByRole('button', { name: 'Disable', exact: true }).click()
   await page.getByRole('alertdialog', { name: 'Disable template “team/codex:v1”?' }).getByRole('button', { name: 'Disable', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Enable', exact: true })).toBeVisible()
-  expect((await (await page.request.get(path)).json()).active).toBe(false)
+  expect(await (await page.request.get(path)).json()).toMatchObject({ active: false, harnesses: [Harness.opencode] })
   const inactive = await createSession()
   expect(inactive.status()).toBe(422)
   expect((await inactive.json()).error).toMatchObject({ code: 'unknown_template', details: [{ code: ErrorDetailCode.template_inactive }] })

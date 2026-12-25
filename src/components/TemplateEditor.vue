@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Template } from '../api/generated'
+import { TemplateHarnesses, type Template } from '../api/generated'
 import { useTemplateForm } from '../composables/useTemplateForm'
 import { sectionLinks } from '../router'
 import ActiveField from './ActiveField.vue'
@@ -9,7 +10,8 @@ import FormField from './FormField.vue'
 const props = defineProps<{ record?: Template }>()
 const emit = defineEmits<{ saved: [record: Template] }>()
 const { t } = useI18n()
-const { form, dirty, reset, fieldErrors, pending, submit } = useTemplateForm(() => props.record, (record) => emit('saved', record))
+const id = useId()
+const { form, selection, dirty, reset, fieldErrors, pending, submit } = useTemplateForm(() => props.record, (record) => emit('saved', record))
 </script>
 <template>
   <EditorForm
@@ -40,6 +42,20 @@ const { form, dirty, reset, fieldErrors, pending, submit } = useTemplateForm(() 
         </FormField>
       </div>
       <p v-if="record" class="text-xs text-muted">{{ t('templates.fixedHint') }}</p>
+      <fieldset>
+        <legend class="field-label">{{ t('templates.harnesses') }}</legend>
+        <div class="flex flex-wrap gap-x-6 gap-y-2">
+          <label v-for="value in TemplateHarnesses" :key="value" class="flex items-center gap-2 text-sm">
+            <input
+              v-model="selection" type="checkbox" :value="value" class="h-4 w-4 accent-ink aria-invalid:outline aria-invalid:outline-danger"
+              :aria-invalid="!!fieldErrors.harnesses" :aria-describedby="fieldErrors.harnesses ? `${id}-error` : `${id}-hint`"
+            >
+            {{ t(`templates.harnessNames.${value}`) }}
+          </label>
+        </div>
+        <p :id="`${id}-hint`" class="field-hint">{{ t('templates.harnessHint') }}</p>
+        <p v-if="fieldErrors.harnesses" :id="`${id}-error`" class="field-error">{{ fieldErrors.harnesses }}</p>
+      </fieldset>
       <FormField v-slot="{ attrs }" :label="t('templates.description')" :error="fieldErrors.description">
         <textarea v-bind="attrs" v-model="form.description" class="field field-area" maxlength="4096" rows="4" />
       </FormField>

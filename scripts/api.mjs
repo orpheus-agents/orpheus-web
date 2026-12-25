@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import ts from 'typescript'
 import openapiTS, { astToString } from 'openapi-typescript'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -45,7 +46,11 @@ export async function generate(bytes) {
   const ast = await openapiTS(bytes.toString(), {
     rootTypes: true, rootTypesNoSchemaPrefix: true, exportType: true, enum: true,
   })
-  return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(ast)
+  // For a named array of enum values, openapi-typescript gives the item enum
+  // and the optional root alias the same name. Keep the array in components.
+  const enums = new Set(ast.filter(ts.isEnumDeclaration).map(node => node.name.text))
+  const declarations = ast.filter(node => !ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text))
+  return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(declarations)
 }
 
 async function main() {

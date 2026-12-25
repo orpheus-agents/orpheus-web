@@ -4,14 +4,15 @@ import { ApiError, send } from '../api/client'
 import { ErrorDetailCode, type Template, type UpdateTemplate } from '../api/generated'
 import { useToasts } from './useToasts'
 
-export type TemplateField = 'template_name' | 'tag' | 'description'
-const FIELDS: readonly TemplateField[] = ['template_name', 'tag', 'description']
+const FIELDS = ['template_name', 'tag', 'description', 'harnesses'] as const
+export type TemplateField = typeof FIELDS[number]
 
 /** Explains a rejected write next to the field it concerns; anything else becomes a toast. */
 export function useTemplateErrors() {
   const { t } = useI18n()
   const { push } = useToasts()
   function fieldMessage(field: TemplateField, code: ErrorDetailCode, untagged: boolean) {
+    if (field === 'harnesses') return t('templates.errors.harnesses')
     if (code === ErrorDetailCode.required) return t('templates.errors.required')
     if (code === ErrorDetailCode.template_not_found) return t('templates.errors.templateNotFound')
     if (code === ErrorDetailCode.template_forbidden) return t('templates.errors.templateForbidden')

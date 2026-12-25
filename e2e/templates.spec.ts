@@ -1,11 +1,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
+import { TemplateHarnesses as Harness } from '../src/api/generated'
 import { mockAPI } from './fixtures'
 
 // A two-page catalog: the first page holds every record, the second is empty but walkable in both directions.
 const makeCatalog = () => [
-  { id: '33333333-3333-4333-8333-333333333333', name: 'orpheus-codex', template_name: 'orpheus-codex', tag: null, description: 'Corporate Codex environment', active: true },
-  { id: '44444444-4444-4444-8444-444444444444', name: 'orpheus-codex:v0.0.2', template_name: 'orpheus-codex', tag: 'v0.0.2', description: null, active: false },
-  { id: '55555555-5555-4555-8555-555555555555', name: 'team/orpheus-codex-heavy', template_name: 'team/orpheus-codex-heavy', tag: null, description: 'Heavy build', active: true },
+  { id: '33333333-3333-4333-8333-333333333333', name: 'orpheus-codex', template_name: 'orpheus-codex', harnesses: [Harness.codex], tag: null, description: 'Corporate Codex environment', active: true },
+  { id: '44444444-4444-4444-8444-444444444444', name: 'orpheus-codex:v0.0.2', template_name: 'orpheus-codex', harnesses: [Harness.codex], tag: 'v0.0.2', description: null, active: false },
+  { id: '55555555-5555-4555-8555-555555555555', name: 'team/orpheus-codex-heavy', template_name: 'team/orpheus-codex-heavy', harnesses: [Harness.opencode, Harness.codex], tag: null, description: 'Heavy build', active: true },
 ]
 let catalog = makeCatalog()
 const page2 = 'cursor-2'
@@ -44,8 +45,9 @@ for (const locale of ['en', 'ru'] as const) {
     await page.addInitScript((value) => localStorage.setItem('orpheus_locale', value), locale)
     await page.goto('/settings/templates?active=all')
     const table = page.getByRole('table')
-    await expect(table.getByRole('columnheader')).toHaveText(locale === 'ru' ? ['Имя', 'Описание', 'Состояние'] : ['Name', 'Description', 'State'])
+    await expect(table.getByRole('columnheader')).toHaveText(locale === 'ru' ? ['Имя', 'Харнесы', 'Описание', 'Состояние'] : ['Name', 'Harnesses', 'Description', 'State'])
     for (const item of catalog) await expect(record(page, item.id)).toHaveText(item.name)
+    await expect(table.getByRole('cell', { name: 'OpenCode, Codex', exact: true })).toBeVisible()
     await expect(table.getByRole('checkbox')).toHaveCount(0)
     await expect(table.getByRole('button')).toHaveCount(0)
     await expect(table.getByRole('cell', { name: locale === 'ru' ? 'Активен' : 'Active', exact: true })).toHaveCount(2)
@@ -248,7 +250,7 @@ test('adding a template checks AgentBox and opens the created record', async ({ 
   await expect(page.getByText('Required.')).toBeVisible()
   let body: Record<string, unknown> = {}
   let headers: Record<string, string> = {}
-  const created = { id: '66666666-6666-4666-8666-666666666666', name: 'orpheus-codex:nightly', template_name: 'orpheus-codex', tag: 'nightly', description: null, active: true }
+  const created = { id: '66666666-6666-4666-8666-666666666666', name: 'orpheus-codex:nightly', template_name: 'orpheus-codex', harnesses: [Harness.codex], tag: 'nightly', description: null, active: true }
   await page.route(listUrl, (route) => {
     if (route.request().method() !== 'POST') return templates(route)
     body = route.request().postDataJSON()
@@ -262,8 +264,13 @@ test('adding a template checks AgentBox and opens the created record', async ({ 
   await page.getByLabel('AgentBox template').fill('orpheus-codex')
   await page.getByLabel('Tag', { exact: true }).fill('nightly')
   await page.getByRole('button', { name: 'Add template' }).click()
+  await expect(page.getByText('Select at least one harness.')).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Codex', exact: true })).toBeFocused()
+  expect(body).toEqual({})
+  await page.getByRole('checkbox', { name: 'Codex', exact: true }).check()
+  await page.getByRole('button', { name: 'Add template' }).click()
   await expect(page.getByRole('heading', { name: 'orpheus-codex:nightly' })).toBeVisible()
-  expect(body).toEqual({ template_name: 'orpheus-codex', tag: 'nightly', description: null, active: true })
+  expect(body).toEqual({ template_name: 'orpheus-codex', harnesses: [Harness.codex], tag: 'nightly', description: null, active: true })
   expect(headers['x-orpheus-csrf']).toBe('1')
 })
 
@@ -274,6 +281,7 @@ test('a rejected AgentBox check explains the field and keeps the form', async ({
   })
   await page.goto('/settings/templates/new')
   await page.getByLabel('AgentBox template').fill('missing-template')
+  await page.getByRole('checkbox', { name: 'OpenCode' }).check()
   await page.getByRole('button', { name: 'Add template' }).click()
   await expect(page.getByText('This AgentBox project has no such template.')).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/templates\/new$/)
@@ -298,4 +306,28 @@ test('deleting from the card confirms once and returns to the list', async ({ pa
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete record' }).click()
   await expect(page).toHaveURL(/\/settings\/templates\?active=all$/)
   expect(deletes.at(-1)).toContain('/api/v1/templates/33333333-3333-4333-8333-333333333333')
+})
+
+test('editing a set ignores ordering, rejects an empty selection and supports discard', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.goto('/settings/templates')
+  const link = record(page, catalog[2]!.id)
+  await expect(link.locator('..').getByText('OpenCode, Codex')).toBeVisible()
+  await link.click()
+  const codex = page.getByRole('checkbox', { name: 'Codex', exact: true })
+  const opencode = page.getByRole('checkbox', { name: 'OpenCode' })
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await expect(codex).toBeChecked()
+  await expect(opencode).toBeChecked()
+  await codex.uncheck()
+  await codex.check()
+  await expect(save).toBeDisabled()
+  await codex.uncheck()
+  await opencode.uncheck()
+  await save.click()
+  await expect(page.getByText('Select at least one harness.')).toBeVisible()
+  await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
+  await expect(codex).toBeChecked()
+  await expect(opencode).toBeChecked()
+  await expect(save).toBeDisabled()
 })
