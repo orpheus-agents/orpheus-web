@@ -48,3 +48,14 @@ test('named enum arrays keep their schema and a single runtime enum', async () =
   assert.match(generated, /export enum Choices/)
   assert.doesNotMatch(generated, /export type Choices =/)
 })
+
+test('generation reports unrelated enum and DTO name collisions', async () => {
+  const spec = Buffer.from(JSON.stringify({
+    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {},
+    components: { schemas: {
+      Job: { type: 'object', properties: { state: { type: 'string', enum: ['pending', 'done'] } } },
+      JobState: { type: 'object', properties: { name: { type: 'string' } } },
+    } },
+  }))
+  await assert.rejects(generate(spec), /type alias conflicts with enum: JobState/)
+})

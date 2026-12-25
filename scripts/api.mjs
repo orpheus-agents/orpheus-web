@@ -43,13 +43,23 @@ export function validateSnapshot(lock, bytes) {
 }
 
 export async function generate(bytes) {
+  const arrayEnums = new Set()
   const ast = await openapiTS(bytes.toString(), {
     rootTypes: true, rootTypesNoSchemaPrefix: true, exportType: true, enum: true,
+    postTransform(type, { path }) {
+      if (!ts.isArrayTypeNode(type) || !ts.isTypeReferenceNode(type.elementType)) return
+      const name = type.elementType.typeName.text
+      if (path === `#/components/schemas/${name}`) arrayEnums.add(name)
+    },
   })
   // For a named array of enum values, openapi-typescript gives the item enum
   // and the optional root alias the same name. Keep the array in components.
   const enums = new Set(ast.filter(ts.isEnumDeclaration).map(node => node.name.text))
-  const declarations = ast.filter(node => !ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text))
+  const declarations = ast.filter(node => {
+    if (!ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text)) return true
+    if (arrayEnums.has(node.name.text)) return false
+    throw new Error(`OpenAPI type alias conflicts with enum: ${node.name.text}`)
+  })
   return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(declarations)
 }
 
