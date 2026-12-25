@@ -68,3 +68,14 @@ test('generation rejects a named array whose enum would merge with a property en
   const spec = jobSpec({ type: 'array', items: { type: 'string', enum: ['queued', 'finished'] } })
   await assert.rejects(generate(spec), /Duplicate OpenAPI enum: JobState/)
 })
+
+test('different schema names must never overwrite the same root alias', async () => {
+  const array = { type: 'array', items: { type: 'string', enum: ['pending', 'done'] } }
+  const object = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
+  for (const schemas of [{ JobState: array, 'job-state': object }, { 'job-state': object, JobState: array }]) {
+    const spec = Buffer.from(JSON.stringify({
+      openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {}, components: { schemas },
+    }))
+    await assert.rejects(generate(spec), /Ambiguous OpenAPI type JobState/)
+  }
+})

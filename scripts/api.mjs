@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pascalCase } from 'change-case'
 import ts from 'typescript'
 import openapiTS, { astToString } from 'openapi-typescript'
 
@@ -43,13 +44,19 @@ export function validateSnapshot(lock, bytes) {
 }
 
 export async function generate(bytes) {
-  const arrayEnums = new Set()
+  const schemas = new Map()
   const ast = await openapiTS(bytes.toString(), {
     rootTypes: true, rootTypesNoSchemaPrefix: true, exportType: true, enum: true,
-    postTransform(type, { path }) {
-      if (!ts.isArrayTypeNode(type) || !ts.isTypeReferenceNode(type.elementType)) return
-      const name = type.elementType.typeName.text
-      if (path === `#/components/schemas/${name}`) arrayEnums.add(name)
+    postTransform(type, { path, schema }) {
+      const source = /^#\/components\/schemas\/([^/]+)$/.exec(path)?.[1]
+      if (!source) return
+      // Check names before openapi-typescript can overwrite one root alias with another.
+      const alias = pascalCase(source)
+      const previous = schemas.get(alias)
+      if (previous && previous.source !== source) throw new Error(`Ambiguous OpenAPI type ${alias}: ${previous.source}, ${source}`)
+      const itemEnum = schema?.items?.enum && ts.isArrayTypeNode(type) && ts.isTypeReferenceNode(type.elementType)
+        && type.elementType.typeName.text === alias
+      schemas.set(alias, { source, itemEnum })
     },
   })
   // For a named array of enum values, openapi-typescript gives the item enum
@@ -61,7 +68,9 @@ export async function generate(bytes) {
   }
   const declarations = ast.filter(node => {
     if (!ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text)) return true
-    if (arrayEnums.has(node.name.text)) return false
+    const schema = schemas.get(node.name.text)
+    if (schema?.itemEnum && ts.isTypeReferenceNode(node.type)
+      && node.type.typeName.text === `components['schemas']['${schema.source}']`) return false
     throw new Error(`OpenAPI type alias conflicts with enum: ${node.name.text}`)
   })
   return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(declarations)
