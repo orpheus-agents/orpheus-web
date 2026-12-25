@@ -54,7 +54,11 @@ export async function generate(bytes) {
   })
   // For a named array of enum values, openapi-typescript gives the item enum
   // and the optional root alias the same name. Keep the array in components.
-  const enums = new Set(ast.filter(ts.isEnumDeclaration).map(node => node.name.text))
+  const enums = new Set()
+  for (const node of ast.filter(ts.isEnumDeclaration)) {
+    if (enums.has(node.name.text)) throw new Error(`Duplicate OpenAPI enum: ${node.name.text}`)
+    enums.add(node.name.text)
+  }
   const declarations = ast.filter(node => {
     if (!ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text)) return true
     if (arrayEnums.has(node.name.text)) return false
