@@ -49,13 +49,16 @@ export async function generate(bytes) {
     rootTypes: true, rootTypesNoSchemaPrefix: true, exportType: true, enum: true,
     postTransform(type, { path, schema }) {
       const source = /^#\/components\/schemas\/([^/]+)$/.exec(path)?.[1]
-      if (!source) return
+      // Standalone enums have no root alias. Their emitted names are checked below.
+      if (!source || (Array.isArray(schema.enum) && schema.type !== 'object'
+        && !('properties' in schema) && !('additionalProperties' in schema))) return
       // Check names before openapi-typescript can overwrite one root alias with another.
       const alias = pascalCase(source)
       const previous = schemas.get(alias)
       if (previous && previous.source !== source) throw new Error(`Ambiguous OpenAPI type ${alias}: ${previous.source}, ${source}`)
-      const itemEnum = schema?.items?.enum && ts.isArrayTypeNode(type) && ts.isTypeReferenceNode(type.elementType)
-        && type.elementType.typeName.text === alias
+      const branches = ts.isUnionTypeNode(type) ? type.types : [type]
+      const itemEnum = schema.items?.enum && branches.some(branch => ts.isArrayTypeNode(branch)
+        && ts.isTypeReferenceNode(branch.elementType) && branch.elementType.typeName.text === alias)
       schemas.set(alias, { source, itemEnum })
     },
   })

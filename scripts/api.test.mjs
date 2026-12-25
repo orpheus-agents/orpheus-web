@@ -38,44 +38,44 @@ test('generation preserves string precision and emits runtime enum constants', a
   assert.equal(await generate(spec), generated)
 })
 
-test('named enum arrays keep their schema and a single runtime enum', async () => {
-  const spec = Buffer.from(JSON.stringify({
-    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {},
-    components: { schemas: { Choices: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } } } },
-  }))
-  const generated = await generate(spec)
-  assert.match(generated, /Choices: Choices\[\]/)
-  assert.match(generated, /export enum Choices/)
-  assert.doesNotMatch(generated, /export type Choices =/)
-})
+function generateSchemas(schemas) {
+  return generate(Buffer.from(JSON.stringify({
+    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {}, components: { schemas },
+  })))
+}
 
-function jobSpec(jobState) {
-  return Buffer.from(JSON.stringify({
-    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {},
-    components: { schemas: {
-      Job: { type: 'object', properties: { state: { type: 'string', enum: ['pending', 'done'] } } },
-      JobState: jobState,
-    } },
-  }))
+const state = { type: 'string', enum: ['pending', 'done'] }
+const array = { type: 'array', items: state }
+const object = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
+const Job = { type: 'object', properties: { state } }
+
+for (const nullable of [false, true]) {
+  test(`named arrays keep the schema and item enum (nullable=${nullable})`, async () => {
+    const Choices = nullable ? { ...array, type: ['array', 'null'] } : array
+    const generated = await generateSchemas({ Choices })
+    assert.match(generated, nullable ? /Choices: Choices\[\] \| null;/ : /Choices: Choices\[\];/)
+    assert.match(generated, /export enum Choices/)
+    assert.doesNotMatch(generated, /export type Choices =/)
+  })
 }
 
 test('generation reports unrelated enum and DTO name collisions', async () => {
-  const spec = jobSpec({ type: 'object', properties: { name: { type: 'string' } } })
-  await assert.rejects(generate(spec), /type alias conflicts with enum: JobState/)
+  await assert.rejects(generateSchemas({ Job, JobState: object }), /type alias conflicts with enum: JobState/)
 })
 
 test('generation rejects a named array whose enum would merge with a property enum', async () => {
-  const spec = jobSpec({ type: 'array', items: { type: 'string', enum: ['queued', 'finished'] } })
-  await assert.rejects(generate(spec), /Duplicate OpenAPI enum: JobState/)
+  const JobState = { type: 'array', items: { type: 'string', enum: ['queued', 'finished'] } }
+  await assert.rejects(generateSchemas({ Job, JobState }), /Duplicate OpenAPI enum: JobState/)
 })
 
 test('different schema names must never overwrite the same root alias', async () => {
-  const array = { type: 'array', items: { type: 'string', enum: ['pending', 'done'] } }
-  const object = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
   for (const schemas of [{ JobState: array, 'job-state': object }, { 'job-state': object, JobState: array }]) {
-    const spec = Buffer.from(JSON.stringify({
-      openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {}, components: { schemas },
-    }))
-    await assert.rejects(generate(spec), /Ambiguous OpenAPI type JobState/)
+    await assert.rejects(generateSchemas(schemas), /Ambiguous OpenAPI type JobState/)
   }
+})
+
+test('standalone enum names remain distinct from normalized object aliases', async () => {
+  const generated = await generateSchemas({ Job_State: state, 'job-state': object })
+  assert.match(generated, /export enum Job_State/)
+  assert.match(generated, /export type JobState = components\['schemas'\]\['job-state'\]/)
 })
