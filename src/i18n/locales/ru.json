@@ -212,6 +212,12 @@
     "invalidCursorHint": "Позиция страницы не подходит к фильтрам. Откройте первую страницу.",
     "firstPage": "Открыть первую страницу",
     "back": "К списку шаблонов",
+    "harnesses": "Харнесы",
+    "harnessNames": {
+      "codex": "Codex",
+      "opencode": "OpenCode"
+    },
+    "harnessHint": "Отметьте все харнесы, установленные в образе. Для новой сессии нужен профиль с одним из них.",
     "templateName": "Шаблон AgentBox",
     "activeHint": "Неактивный шаблон недоступен для выбора.",
     "enable": "Включить",
@@ -235,6 +241,7 @@
       "required": "Обязательное поле.",
       "invalidName": "Укажите alias AgentBox, можно с team slug: team/name.",
       "invalidTag": "Укажите тег, а не UUID сборки: латиница, цифры, «.», «_» или «-».",
+      "harnesses": "Выберите хотя бы один харнес.",
       "invalidDescription": "Не больше 4096 символов.",
       "templateNotFound": "В проекте AgentBox нет такого шаблона.",
       "templateForbidden": "Шаблон принадлежит другому проекту AgentBox.",

@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pascalCase } from 'change-case'
+import ts from 'typescript'
 import openapiTS, { astToString } from 'openapi-typescript'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -42,10 +44,39 @@ export function validateSnapshot(lock, bytes) {
 }
 
 export async function generate(bytes) {
+  const schemas = new Map()
   const ast = await openapiTS(bytes.toString(), {
     rootTypes: true, rootTypesNoSchemaPrefix: true, exportType: true, enum: true,
+    postTransform(type, { path, schema }) {
+      const source = /^#\/components\/schemas\/([^/]+)$/.exec(path)?.[1]
+      // Standalone enums have no root alias. Their emitted names are checked below.
+      if (!source || (Array.isArray(schema.enum) && schema.type !== 'object'
+        && !('properties' in schema) && !('additionalProperties' in schema))) return
+      // Check names before openapi-typescript can overwrite one root alias with another.
+      const alias = pascalCase(source)
+      const previous = schemas.get(alias)
+      if (previous && previous.source !== source) throw new Error(`Ambiguous OpenAPI type ${alias}: ${previous.source}, ${source}`)
+      const branches = ts.isUnionTypeNode(type) ? type.types : [type]
+      const itemEnum = schema.items?.enum && branches.some(branch => ts.isArrayTypeNode(branch)
+        && ts.isTypeReferenceNode(branch.elementType) && branch.elementType.typeName.text === alias)
+      schemas.set(alias, { source, itemEnum })
+    },
   })
-  return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(ast)
+  // For a named array of enum values, openapi-typescript gives the item enum
+  // and the optional root alias the same name. Keep the array in components.
+  const enums = new Set()
+  for (const node of ast.filter(ts.isEnumDeclaration)) {
+    if (enums.has(node.name.text)) throw new Error(`Duplicate OpenAPI enum: ${node.name.text}`)
+    enums.add(node.name.text)
+  }
+  const declarations = ast.filter(node => {
+    if (!ts.isTypeAliasDeclaration(node) || !enums.has(node.name.text)) return true
+    const schema = schemas.get(node.name.text)
+    if (schema?.itemEnum && ts.isTypeReferenceNode(node.type)
+      && node.type.typeName.text === `components['schemas']['${schema.source}']`) return false
+    throw new Error(`OpenAPI type alias conflicts with enum: ${node.name.text}`)
+  })
+  return '// Generated from api/upstream.yaml by npm run generate:api. Do not edit.\n' + astToString(declarations)
 }
 
 async function main() {

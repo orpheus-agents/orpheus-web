@@ -37,3 +37,45 @@ test('generation preserves string precision and emits runtime enum constants', a
   assert.match(generated, /export enum CounterState/)
   assert.equal(await generate(spec), generated)
 })
+
+function generateSchemas(schemas) {
+  return generate(Buffer.from(JSON.stringify({
+    openapi: '3.1.0', info: { title: 'Test', version: '1' }, paths: {}, components: { schemas },
+  })))
+}
+
+const state = { type: 'string', enum: ['pending', 'done'] }
+const array = { type: 'array', items: state }
+const object = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } }
+const Job = { type: 'object', properties: { state } }
+
+for (const nullable of [false, true]) {
+  test(`named arrays keep the schema and item enum (nullable=${nullable})`, async () => {
+    const Choices = nullable ? { ...array, type: ['array', 'null'] } : array
+    const generated = await generateSchemas({ Choices })
+    assert.match(generated, nullable ? /Choices: Choices\[\] \| null;/ : /Choices: Choices\[\];/)
+    assert.match(generated, /export enum Choices/)
+    assert.doesNotMatch(generated, /export type Choices =/)
+  })
+}
+
+test('generation reports unrelated enum and DTO name collisions', async () => {
+  await assert.rejects(generateSchemas({ Job, JobState: object }), /type alias conflicts with enum: JobState/)
+})
+
+test('generation rejects a named array whose enum would merge with a property enum', async () => {
+  const JobState = { type: 'array', items: { type: 'string', enum: ['queued', 'finished'] } }
+  await assert.rejects(generateSchemas({ Job, JobState }), /Duplicate OpenAPI enum: JobState/)
+})
+
+test('different schema names must never overwrite the same root alias', async () => {
+  for (const schemas of [{ JobState: array, 'job-state': object }, { 'job-state': object, JobState: array }]) {
+    await assert.rejects(generateSchemas(schemas), /Ambiguous OpenAPI type JobState/)
+  }
+})
+
+test('standalone enum names remain distinct from normalized object aliases', async () => {
+  const generated = await generateSchemas({ Job_State: state, 'job-state': object })
+  assert.match(generated, /export enum Job_State/)
+  assert.match(generated, /export type JobState = components\['schemas'\]\['job-state'\]/)
+})

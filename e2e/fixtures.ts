@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { overview, session, run, history, limits, llmAccount, modelProfile, rid, message, sid, timestamp } from '../src/test/fixtures'
-import { BrowserAuthSessionMode, MessageEventType, RunStatus } from '../src/api/generated'
+import { TemplateHarnesses, BrowserAuthSessionMode, MessageEventType, RunStatus } from '../src/api/generated'
 
 export async function mockAPI(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('orpheus_locale')) localStorage.setItem('orpheus_locale', 'en') })
@@ -23,7 +23,7 @@ export async function mockAPI(page: Page) {
     else if (/\/llm-accounts\/[^/]+$/.test(url.pathname)) data = { ...llmAccount(), credential_store: 'local', api_key_mask: null }
     else if (/\/profiles\/[^/]+$/.test(url.pathname)) data = modelProfile()
     else if (url.pathname.endsWith('/templates')) {
-      const catalog = [{ id: '33333333-3333-4333-8333-333333333333', name: 'codex', template_name: 'codex', tag: null, description: 'Sandbox with development tools', active: true }]
+      const catalog = [{ id: '33333333-3333-4333-8333-333333333333', name: 'codex', template_name: 'codex', harnesses: [TemplateHarnesses.codex], tag: null, description: 'Sandbox with development tools', active: true }]
       const name = url.searchParams.get('name')
       data = { items: name ? catalog.filter((item) => item.name === name) : catalog, next_cursor: null, prev_cursor: null }
     }

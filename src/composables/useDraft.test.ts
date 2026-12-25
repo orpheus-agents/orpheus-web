@@ -46,3 +46,18 @@ it('is clean once the record matches the edits or a saved record replaces them',
   expect(form.value.name).toBe('c')
   expect(dirty.value).toBe(false)
 })
+
+it('compares edited fields with their original values across a concurrent refresh', async () => {
+  const record = ref({ name: 'old', choices: ['first'] })
+  const draft = effectScope().run(() => useDraft(() => record.value, value => ({ ...value, choices: [...value.choices] })))!
+  draft.form.value.name = 'mine'
+  record.value = { name: 'old', choices: ['second'] }
+  await nextTick()
+  expect(draft.changed('name')).toBe(true)
+  expect(draft.changed('choices')).toBe(false)
+  draft.reset()
+  expect(draft.form.value.choices).toEqual(['second'])
+  expect(draft.changed('name')).toBe(false)
+  draft.form.value.choices.push('first')
+  expect(draft.changed('choices')).toBe(true)
+})

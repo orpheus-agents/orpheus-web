@@ -212,6 +212,12 @@
     "invalidCursorHint": "The page position does not match the filters. Open the first page to continue.",
     "firstPage": "Open first page",
     "back": "Back to templates",
+    "harnesses": "Harnesses",
+    "harnessNames": {
+      "codex": "Codex",
+      "opencode": "OpenCode"
+    },
+    "harnessHint": "Select all harnesses installed in the image. New sessions require a matching profile.",
     "templateName": "AgentBox template",
     "activeHint": "Inactive templates cannot be selected.",
     "enable": "Enable",
@@ -235,6 +241,7 @@
       "required": "Required.",
       "invalidName": "Use an AgentBox alias, optionally with a team slug: team/name.",
       "invalidTag": "Use a tag, not a build UUID: letters, digits, “.”, “_” or “-”.",
+      "harnesses": "Select at least one harness.",
       "invalidDescription": "Up to 4096 characters.",
       "templateNotFound": "This AgentBox project has no such template.",
       "templateForbidden": "This template belongs to another AgentBox project.",

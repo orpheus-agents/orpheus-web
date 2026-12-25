@@ -149,7 +149,7 @@ export type paths = {
         };
         /**
          * List registered templates
-         * @description Database catalog ordered by (name, id). Filters are bound to opaque forward/backward cursors; no provider calls. New sessions require an exact active name from this catalog. Changes do not affect accepted sessions or idempotent replays.
+         * @description Database catalog ordered by (name, id). Filters are bound to opaque forward/backward cursors; no provider calls. New sessions require an exact active name supporting the profile harness. Changes do not affect accepted sessions or idempotent replays.
          */
         get: operations["get_templates"];
         put?: never;
@@ -185,8 +185,8 @@ export type paths = {
         options?: never;
         head?: never;
         /**
-         * Update template activity or description
-         * @description Name and tag are immutable. Empty or whitespace-only descriptions become null. No AgentBox lookup. Browser writes require Origin and X-Orpheus-CSRF.
+         * Update template harnesses, activity or description
+         * @description Name and tag are immutable. Supplying harnesses replaces the entire list. Empty or whitespace-only descriptions become null. No AgentBox lookup. Browser writes require Origin and X-Orpheus-CSRF.
          */
         patch: operations["update_template"];
         trace?: never;
@@ -742,7 +742,10 @@ export type components = {
         CredentialStores: {
             items: string[];
         };
+        /** @description Harnesses supported by this sandbox image. Order is insignificant. */
+        TemplateHarnesses: TemplateHarnesses[];
         Template: {
+            harnesses: components["schemas"]["TemplateHarnesses"];
             /** Format: uuid */
             id: string;
             /** @description Exact normalized reference including the optional tag. */
@@ -758,6 +761,7 @@ export type components = {
             prev_cursor: string | null;
         };
         CreateTemplate: {
+            harnesses: components["schemas"]["TemplateHarnesses"];
             /** @description Own-project alias, optionally prefixed by its team slug. Normalized to lowercase. */
             template_name: string;
             /** @description Normalized to lowercase; UUID build references are rejected. Omission or null checks default but stores an untagged reference. */
@@ -767,6 +771,7 @@ export type components = {
             active: boolean;
         };
         UpdateTemplate: {
+            harnesses?: components["schemas"]["TemplateHarnesses"];
             description?: string | null;
             active?: boolean;
         };
@@ -1514,7 +1519,7 @@ export type components = {
             env_from?: string[];
             /**
              * Template
-             * @description Exact active catalog name, including any team slug and tag. Missing or inactive records return 422 unknown_template with detail code template_not_found or template_inactive. Accepted sessions and idempotent replays keep their stored name regardless of subsequent catalog changes.
+             * @description Exact active catalog name, including any team slug and tag. Missing or inactive records return 422 unknown_template with detail code template_not_found or template_inactive. An unsupported profile harness returns 422 validation_error with detail code incompatible_harness. Accepted sessions and idempotent replays keep their stored name regardless of subsequent catalog changes.
              */
             template: string;
         };
@@ -2295,6 +2300,8 @@ export interface operations {
     get_templates: {
         parameters: {
             query?: {
+                /** @description Only templates that support this harness. */
+                harness?: PathsApiV1TemplatesGetParametersQueryHarness;
                 active?: boolean;
                 /** @description Exact case-sensitive reference. Incompatible with name_contains. */
                 name?: string;
@@ -4242,6 +4249,10 @@ export interface operations {
         };
     };
 }
+export enum PathsApiV1TemplatesGetParametersQueryHarness {
+    codex = "codex",
+    opencode = "opencode"
+}
 export enum PathsApiV1AnalyticsOverviewGetParametersQueryWindow {
     Value24h = "24h",
     Value7d = "7d",
@@ -4328,6 +4339,10 @@ export enum CreateLLMAccountAuth_mode {
     account = "account",
     api_key = "api_key"
 }
+export enum TemplateHarnesses {
+    codex = "codex",
+    opencode = "opencode"
+}
 export enum ServiceBrokerAuth {
     bearer = "bearer",
     basic = "basic",
@@ -4406,6 +4421,7 @@ export enum ErrorDetailCode {
     unknown_field = "unknown_field",
     template_not_found = "template_not_found",
     template_inactive = "template_inactive",
+    incompatible_harness = "incompatible_harness",
     template_forbidden = "template_forbidden",
     tag_not_found = "tag_not_found",
     profile_not_found = "profile_not_found",

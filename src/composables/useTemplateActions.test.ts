@@ -32,11 +32,13 @@ it('places AgentBox and validation errors under their fields', () => {
   expect(errors.fields(rejected(422, 'validation_error', [
     { path: ['body', 'template_name'], code: ErrorDetailCode.template_not_found },
     { path: ['body', 'tag'], code: ErrorDetailCode.invalid_value },
+    { path: ['body', 'harnesses', 1], code: ErrorDetailCode.invalid_value },
     { path: ['body', 'description'], code: ErrorDetailCode.invalid_value },
   ]))).toEqual({
     template_name: 'This AgentBox project has no such template.',
     tag: 'Use a tag, not a build UUID: letters, digits, “.”, “_” or “-”.',
     description: 'Up to 4096 characters.',
+    harnesses: 'Select at least one harness.',
   })
   expect(errors.fields(rejected(409, 'template_exists'))).toEqual({ template_name: 'This template and tag are already in the catalog.' })
   expect(errors.fields(rejected(422, 'invalid_cursor', [{ path: ['query', 'cursor'], code: ErrorDetailCode.invalid_value }]))).toEqual({})
