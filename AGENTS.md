@@ -9,6 +9,16 @@ Read [README.md](README.md).
 * Fix the cause, not the symptom.
 * Suggest best practices, even if they may require refactoring.
 
+## Development workflow
+* Pull requests:
+  * Request a review from `@OrpheusReview` on every PR.
+  * Merge only after CI passes and all requested reviews are complete.
+* PR reviews:
+  * Wait for the review to finish before pushing changes. A new push resets the review.
+  * Evaluate each comment and address constructive feedback. Reply to every comment and resolve each thread.
+  * After addressing feedback, request another review if you have completed fewer than 7 rounds.
+  * Aim for a final review with no findings. Allow up to 7 rounds per PR, including the first review.
+
 ## Implementation
 * Always include a complete set of tests covering the implementation.
 * Follow a spec-first approach for API work: specification, type generation, then implementation.
